@@ -7,7 +7,19 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [CachedRouteEntity::class, CachedStopEntity::class, CachedRoutePointEntity::class, CachedTimetableEntryEntity::class, PrimarySelectionEntity::class, TripSnapshotEntity::class, CachedAnnouncementEntity::class, OutboxEntity::class, CachedSessionEntity::class, CachedNotificationEntity::class, CachedBoardingIntentEntity::class],
+    entities = [
+        CachedRouteEntity::class,
+        CachedStopEntity::class,
+        CachedRoutePointEntity::class,
+        CachedTimetableEntryEntity::class,
+        PrimarySelectionEntity::class,
+        TripSnapshotEntity::class,
+        CachedAnnouncementEntity::class,
+        OutboxEntity::class,
+        CachedSessionEntity::class,
+        CachedNotificationEntity::class,
+        CachedBoardingIntentEntity::class
+    ],
     version = 5,
     exportSchema = false
 )

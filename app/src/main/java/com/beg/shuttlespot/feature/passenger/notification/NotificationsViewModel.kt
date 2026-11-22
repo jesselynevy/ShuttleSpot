@@ -30,6 +30,12 @@ class NotificationsViewModel @Inject constructor(
     private val sessions: SessionRepository,
     private val notifications: NotificationRepository,
 ) : ViewModel() {
+    init {
+        viewModelScope.launch {
+
+        }
+    }
+
     val state: StateFlow<NotificationsUiState> = sessions.observeSession()
         .flatMapLatest { session ->
             session?.let { profile -> notifications.observeNotifications(profile.profileId)

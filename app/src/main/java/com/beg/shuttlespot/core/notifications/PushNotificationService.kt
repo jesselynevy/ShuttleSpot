@@ -13,4 +13,8 @@ class PushNotificationService : FirebaseMessagingService() {
     override fun onMessageReceived(message: RemoteMessage) {
         super.onMessageReceived(message)
     }
+
+    private fun showNotification(notificationInfo: NotificationBody) {
+
+    }
 }

@@ -46,7 +46,6 @@ import javax.inject.Provider
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-
     @Inject
     lateinit var supabaseClientProvider: Provider<SupabaseClient>
 

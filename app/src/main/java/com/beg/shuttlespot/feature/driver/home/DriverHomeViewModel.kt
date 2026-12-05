@@ -1,0 +1,93 @@
+package com.beg.shuttlespot.feature.driver.home
+
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import com.beg.shuttlespot.core.model.DriverTripSnapshot
+import com.beg.shuttlespot.core.model.RouteDetails
+import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.data.location.LocationPublisher
+import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.RouteRepository
+import com.beg.shuttlespot.data.repository.SessionRepository
+import dagger.hilt.android.lifecycle.HiltViewModel
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.launch
+import javax.inject.Inject
+
+sealed interface DriverHomeUiState {
+    data object Loading : DriverHomeUiState
+    data object NoAssignment : DriverHomeUiState
+    data class Ready(val trip: DriverTripSnapshot, val actionInProgress: Boolean = false) : DriverHomeUiState
+    data class Error(val message: String) : DriverHomeUiState
+}
+
+@HiltViewModel
+@OptIn(ExperimentalCoroutinesApi::class)
+class DriverHomeViewModel @Inject constructor(
+    private val trips: DriverTripRepository,
+    private val locationPublisher: LocationPublisher,
+    private val routes: RouteRepository,
+    sessions: SessionRepository,
+) : ViewModel() {
+    private val _state = MutableStateFlow<DriverHomeUiState>(DriverHomeUiState.Loading)
+    val state: StateFlow<DriverHomeUiState> = _state.asStateFlow()
+
+    val routeDetails: StateFlow<RouteDetails?> = state
+        .map { (it as? DriverHomeUiState.Ready)?.trip?.routeId }
+        .distinctUntilChanged()
+        .flatMapLatest { routeId -> routeId?.let(routes::observeRouteDetails) ?: flowOf(null) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    init {
+        viewModelScope.launch {
+            sessions.observeSession().collectLatest { session ->
+                if (session?.role == UserRole.DRIVER && !session.mustChangePassword) loadTrip()
+                else _state.value = DriverHomeUiState.NoAssignment
+            }
+        }
+    }
+
+    fun retry() = viewModelScope.launch { loadTrip() }
+
+    fun startTrip() = mutate { trip ->
+        trips.startTrip(trip.tripId).also { locationPublisher.start(it.tripId) }
+    }
+
+    fun advanceStop() = mutate { trip -> trips.advanceStop(trip.tripId) }
+
+    fun finishTrip() = mutate { trip ->
+        trips.finishTrip(trip.tripId).also { locationPublisher.stop() }
+    }
+
+    private suspend fun loadTrip() {
+        _state.value = DriverHomeUiState.Loading
+        _state.value = try {
+            trips.getAssignedTrip()?.let(DriverHomeUiState::Ready) ?: DriverHomeUiState.NoAssignment
+        } catch (error: Exception) {
+            DriverHomeUiState.Error(error.message ?: "Data perjalanan belum dapat dimuat.")
+        }
+    }
+
+    private fun mutate(operation: suspend (DriverTripSnapshot) -> DriverTripSnapshot) {
+        val current = _state.value as? DriverHomeUiState.Ready ?: return
+        if (current.actionInProgress) return
+        _state.value = current.copy(actionInProgress = true)
+        viewModelScope.launch {
+            _state.value = try {
+                DriverHomeUiState.Ready(operation(current.trip))
+            } catch (error: Exception) {
+                DriverHomeUiState.Error(error.message ?: "Perjalanan belum dapat diperbarui.")
+            }
+        }
+    }
+}

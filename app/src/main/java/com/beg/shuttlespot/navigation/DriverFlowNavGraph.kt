@@ -8,7 +8,7 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.core.ui.components.PlaceholderScreen
-import com.beg.shuttlespot.feature.driver.trip.DriverActiveTripScreen
+import com.beg.shuttlespot.feature.driver.livetrip.DriverLiveTripScreen
 
 // Defines the driver flow route type.
 object DriverFlowRoute {
@@ -20,7 +20,8 @@ object DriverFlowRoute {
 fun NavGraphBuilder.driverFlowNavGraph(navController: NavHostController) {
     composable(DriverFlowRoute.ACTIVE_TRIP) {
         RequireRole(UserRole.DRIVER, navController) {
-            DriverActiveTripScreen(
+            DriverLiveTripScreen(
+                onBack = { navController.popBackStack() },
                 onFinished = {
                     navController.navigate(DriverFlowRoute.TRIP_COMPLETE) {
                         popUpTo(DriverFlowRoute.ACTIVE_TRIP) { inclusive = true }

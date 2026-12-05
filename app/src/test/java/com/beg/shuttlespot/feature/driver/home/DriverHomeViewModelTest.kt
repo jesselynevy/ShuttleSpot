@@ -1,4 +1,4 @@
-package com.beg.shuttlespot.feature.driver.trip
+package com.beg.shuttlespot.feature.driver.home
 
 import com.beg.shuttlespot.core.model.AppSession
 import com.beg.shuttlespot.core.model.AuthActionResult
@@ -9,6 +9,10 @@ import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.RouteRepository
+import com.beg.shuttlespot.core.model.Route
+import com.beg.shuttlespot.core.model.RouteDetails
+import com.beg.shuttlespot.core.model.RouteSelection
 import com.beg.shuttlespot.data.repository.SessionRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
@@ -27,7 +31,7 @@ import org.junit.Before
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
-class DriverTripViewModelTest {
+class DriverHomeViewModelTest {
     private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
@@ -38,23 +42,25 @@ class DriverTripViewModelTest {
 
     @Test
     fun `driver without assignment sees empty state`() = runTest {
-        val viewModel = DriverTripViewModel(
+        val viewModel = DriverHomeViewModel(
             trips = FakeDriverTripRepository(null),
             locationPublisher = FakeLocationPublisher(),
+            routes = FakeRouteRepository(),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
 
-        assertEquals(DriverTripUiState.NoAssignment, viewModel.state.value)
+        assertEquals(DriverHomeUiState.NoAssignment, viewModel.state.value)
     }
 
     @Test
     fun `start advance and finish update state and location boundary`() = runTest {
         val repository = FakeDriverTripRepository(snapshot())
         val location = FakeLocationPublisher()
-        val viewModel = DriverTripViewModel(
+        val viewModel = DriverHomeViewModel(
             trips = repository,
             locationPublisher = location,
+            routes = FakeRouteRepository(),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -79,22 +85,23 @@ class DriverTripViewModelTest {
         val repository = FakeDriverTripRepository(snapshot()).apply {
             loadError = IllegalStateException("Jaringan belum tersedia.")
         }
-        val viewModel = DriverTripViewModel(
+        val viewModel = DriverHomeViewModel(
             trips = repository,
             locationPublisher = FakeLocationPublisher(),
+            routes = FakeRouteRepository(),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
 
         assertEquals(
             "Jaringan belum tersedia.",
-            (viewModel.state.value as DriverTripUiState.Error).message,
+            (viewModel.state.value as DriverHomeUiState.Error).message,
         )
 
         repository.loadError = null
         viewModel.retry()
         advanceUntilIdle()
-        assertTrue(viewModel.state.value is DriverTripUiState.Ready)
+        assertTrue(viewModel.state.value is DriverHomeUiState.Ready)
     }
 
     @Test
@@ -102,9 +109,10 @@ class DriverTripViewModelTest {
         val repository = FakeDriverTripRepository(snapshot()).apply {
             startGate = CompletableDeferred()
         }
-        val viewModel = DriverTripViewModel(
+        val viewModel = DriverHomeViewModel(
             trips = repository,
             locationPublisher = FakeLocationPublisher(),
+            routes = FakeRouteRepository(),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -118,8 +126,8 @@ class DriverTripViewModelTest {
         assertEquals(TripLifecycle.ACTIVE, viewModel.readyTrip().status)
     }
 
-    private fun DriverTripViewModel.readyTrip() =
-        (state.value as DriverTripUiState.Ready).trip
+    private fun DriverHomeViewModel.readyTrip() =
+        (state.value as DriverHomeUiState.Ready).trip
 
     private fun snapshot() = DriverTripSnapshot(
         tripId = "trip-1",
@@ -184,6 +192,14 @@ private class FakeLocationPublisher : LocationPublisher {
     override suspend fun stop() {
         stopped = true
     }
+}
+
+private class FakeRouteRepository : RouteRepository {
+    override fun observeRoutes() = kotlinx.coroutines.flow.flowOf(emptyList<Route>())
+    override fun observeRouteDetails(routeId: String) = kotlinx.coroutines.flow.flowOf<RouteDetails?>(null)
+    override fun observePrimarySelection() = kotlinx.coroutines.flow.flowOf<RouteSelection?>(null)
+    override suspend fun refreshRoutes() = Unit
+    override suspend fun savePrimaryRoute(routeId: String, pickupStopId: String, destinationStopId: String) = Unit
 }
 
 private class FakeSessionRepository(

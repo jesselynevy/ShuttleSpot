@@ -73,7 +73,9 @@ class DriverTripViewModel @Inject constructor(
         viewModelScope.launch { loadTrip() }
     }
 
-    fun startTrip() = mutate { trip ->
+    // SupabaseDriverTripRepository
+    // FusedLocationPublisher
+    fun startTrip( ) = mutate { trip ->
         trips.startTrip(trip.tripId).also {
             locationPublisher.start(it.tripId)
         }

@@ -85,7 +85,7 @@ class PassengerLocationStreamer @Inject constructor(
         }
 
         activeJob = scope.launch {
-            sessions.observeSession()
+            sessions.observeSession() // buat cek siapa yang lagi login
                 .flatMapLatest { session ->
                     if (session == null || session.role != UserRole.PASSENGER) {
                         flowOf(null)

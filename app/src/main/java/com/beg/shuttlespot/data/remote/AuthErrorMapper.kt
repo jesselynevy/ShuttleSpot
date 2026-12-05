@@ -6,6 +6,23 @@ internal const val PASSWORD_COMPLEXITY_MESSAGE =
 internal fun Throwable.isAlreadyRegisteredAuthError(): Boolean =
     "user already registered" in message.orEmpty().lowercase()
 
+internal fun Throwable.isInvalidLoginCredentials(): Boolean =
+    message.orEmpty().lowercase().let {
+        "invalid login credentials" in it || "invalid_credentials" in it
+    }
+
+internal suspend fun Throwable.toPassengerSignInMessage(
+    accountExists: suspend () -> Boolean,
+): String = when (runCatching { accountExists() }.getOrNull()) {
+    false -> "Email belum terdaftar. Silakan buat akun mahasiswa."
+    true -> if (isInvalidLoginCredentials()) {
+        "Password salah. Silakan coba lagi."
+    } else {
+        toSafeAuthMessage()
+    }
+    null -> toSafeAuthMessage()
+}
+
 internal fun Throwable.toSafeAuthMessage(): String {
     val rawMessage = message.orEmpty().lowercase()
 
@@ -17,7 +34,7 @@ internal fun Throwable.toSafeAuthMessage(): String {
         "email not confirmed" in rawMessage ->
             "Email belum dikonfirmasi. Periksa inbox atau kirim ulang email konfirmasi."
 
-        "invalid login credentials" in rawMessage ->
+        isInvalidLoginCredentials() ->
             "Email atau password salah."
 
         "user already registered" in rawMessage ->

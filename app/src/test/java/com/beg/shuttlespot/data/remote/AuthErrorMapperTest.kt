@@ -3,8 +3,36 @@ package com.beg.shuttlespot.data.remote
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Test
+import kotlinx.coroutines.test.runTest
 
 class AuthErrorMapperTest {
+
+    @Test
+    fun `unknown student email gets registration message after failed sign in`() = runTest {
+        val error = IllegalStateException("Auth operation failed")
+
+        assertEquals(
+            "Email belum terdaftar. Silakan buat akun mahasiswa.",
+            error.toPassengerSignInMessage { false },
+        )
+    }
+
+    @Test
+    fun `registered student with wrong password gets password message`() = runTest {
+        val error = IllegalStateException("invalid_credentials")
+
+        assertEquals("Password salah. Silakan coba lagi.", error.toPassengerSignInMessage { true })
+    }
+
+    @Test
+    fun `failed account lookup keeps the safe auth error`() = runTest {
+        val error = IllegalStateException("Unexpected failure Headers: Bearer <REDACTED>")
+
+        assertEquals(
+            "Operasi autentikasi gagal. Silakan coba lagi.",
+            error.toPassengerSignInMessage { throw IllegalStateException("lookup unavailable") },
+        )
+    }
 
     @Test
     fun `weak password error is short and does not expose request details`() {

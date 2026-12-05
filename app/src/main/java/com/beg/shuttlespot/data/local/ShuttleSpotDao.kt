@@ -25,6 +25,9 @@ interface ShuttleSpotDao {
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun saveSelection(selection: PrimarySelectionEntity)
     @Query("SELECT * FROM outbox WHERE failedPermanently = 0 ORDER BY createdAtEpochMillis") fun observeOutbox(): Flow<List<OutboxEntity>>
     @Insert(onConflict = OnConflictStrategy.REPLACE) suspend fun enqueue(operation: OutboxEntity)
+    @Query("DELETE FROM outbox WHERE operationType = 'PUBLISH_VEHICLE_LOCATION' AND aggregateKey = :tripId AND idempotencyKey IN (SELECT idempotencyKey FROM outbox WHERE operationType = 'PUBLISH_VEHICLE_LOCATION' AND aggregateKey = :tripId ORDER BY createdAtEpochMillis DESC LIMIT -1 OFFSET :maxPending)") suspend fun trimLocationOutbox(tripId: String, maxPending: Int)
+    @Query("DELETE FROM outbox WHERE operationType = 'PUBLISH_VEHICLE_LOCATION' AND aggregateKey = :tripId") suspend fun deleteTripLocationOutbox(tripId: String)
+    @Query("DELETE FROM outbox WHERE operationType = 'PUBLISH_VEHICLE_LOCATION' AND createdAtEpochMillis < :cutoffEpochMillis") suspend fun deleteExpiredLocationOutbox(cutoffEpochMillis: Long)
     @Query("DELETE FROM outbox WHERE idempotencyKey = :key") suspend fun deleteOutbox(key: String)
     @Query("UPDATE outbox SET retryCount = retryCount + 1, lastError = :error WHERE idempotencyKey = :key") suspend fun recordOutboxRetry(key: String, error: String)
     @Query("UPDATE outbox SET failedPermanently = 1, lastError = :error WHERE idempotencyKey = :key") suspend fun markOutboxFailed(key: String, error: String)

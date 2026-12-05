@@ -129,4 +129,8 @@ private class RecordingPassengerMutationRemote : PassengerMutationRemote {
     override suspend fun cancelBoardingIntent(mutation: CancelBoardingIntentMutation) {
         callCount += 1
     }
+
+    override suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation) {
+        callCount += 1
+    }
 }

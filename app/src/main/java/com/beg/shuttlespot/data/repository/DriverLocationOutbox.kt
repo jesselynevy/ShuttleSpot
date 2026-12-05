@@ -8,6 +8,9 @@ import org.json.JSONObject
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
+import com.beg.shuttlespot.core.model.LiveLocation
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 
 /** Persists each GPS sample before asking WorkManager to deliver it. */
 @Singleton
@@ -15,6 +18,8 @@ class DriverLocationOutbox @Inject constructor(
     private val dao: ShuttleSpotDao,
     private val syncTrigger: OutboxSyncTrigger,
 ) {
+    private val _latestLocation = MutableStateFlow<LiveLocation?>(null)
+    val latestLocation = _latestLocation.asStateFlow()
     suspend fun enqueue(
         tripId: String,
         latitude: Double,
@@ -22,6 +27,12 @@ class DriverLocationOutbox @Inject constructor(
         accuracyMeters: Float?,
         capturedAtEpochMillis: Long,
     ) {
+        _latestLocation.value = LiveLocation(
+            latitude = latitude,
+            longitude = longitude,
+            capturedAtEpochMillis = capturedAtEpochMillis,
+        )
+
         val key = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val payload = JSONObject()

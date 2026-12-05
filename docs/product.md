@@ -29,6 +29,8 @@ Source: [`docs/source-of-truth.md`](source-of-truth.md), curated from the team's
 The detailed authority is the approved [Flow ShuttleSpot](https://docs.google.com/document/d/17YCPWTSPf85NLzikkpIhXh7TjIyRhv21k0eYmK0YhJ4/edit?usp=sharing) journey, summarized in `docs/source-of-truth.md`.
 
 1. A passenger chooses `Mahasiswa`, then signs in or creates a Supabase Auth account using an exact `@student.umn.ac.id` address. New accounts require email confirmation. Repeating signup for an already-confirmed account returns the passenger to sign-in with a prompt to sign in or reset the password.
+   A failed student sign-in identifies an unregistered email and suggests creating an account; a registered email with invalid credentials gets a password error.
+   Student account creation aligns its heading with driver sign-in and keeps the register and return-to-login actions at the bottom of the screen.
 2. They proceed through a notification-permission explanation that distinguishes bus-status alerts from general announcements, then optional location permission, with a manual route/stop fallback. Choosing `Aktifkan notifikasi` opens Android's native permission prompt; skipping remains available.
 3. They select a route, pickup stop, destination, and desired time; inspect the route map; review the chosen details; and see registration success.
    The current onboarding route picker has two steps: choose a directional route, then choose the pickup and a later destination from its ordered stops. The catalogue contains the eight routes captured by the prototype. Only Pasar Modern BSD → UMN currently has verified coordinates/geometry; the other routes remain selectable for stops and schedules and explicitly state that map data is unavailable. Selecting `Pilih Rute` opens the Review screen, which summarizes the route and shows the selected pickup and destination times derived from the available timetable.
@@ -39,6 +41,8 @@ The detailed authority is the approved [Flow ShuttleSpot](https://docs.google.co
 
 The first welcome screen introduces ShuttleSpot with the UMN shuttle visual and sends users to role selection through `Masuk`. It explains that university accounts are for students, while driver access is provisioned by an administrator.
 Selecting `Supir Bus` opens phone/password login for an administrator-provisioned driver account. A driver using a temporary password must replace it before opening the driver dashboard.
+The driver sign-in screen shows the Indonesia `+62` phone prefix, password field, bottom login action, and an admin-help explanation for drivers without an account.
+The first-login password-change screen aligns its heading and centered guidance with driver sign-in and keeps the save action visible at the bottom.
 
 ## Core flow: driver MVP
 

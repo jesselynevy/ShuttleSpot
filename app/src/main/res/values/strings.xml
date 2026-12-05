@@ -55,9 +55,15 @@
     <string name="auth_password_confirmation_mismatch">Konfirmasi password tidak sama.</string>
     <string name="auth_student_email_required">Gunakan email mahasiswa @student.umn.ac.id.</string>
     <string name="auth_account_already_registered">Akun ini sudah terdaftar. Silakan masuk atau gunakan Lupa password.</string>
-    <string name="driver_login_title">Login Driver</string>
-    <string name="driver_login_description">Masukkan nomor dan password yang sudah terdaftar.</string>
+    <string name="driver_login_title">Login</string>
+    <string name="driver_login_description">Masukkan nomor telepon dan\npassword yang sudah terdaftar</string>
     <string name="driver_phone">Nomor telepon</string>
+    <string name="driver_phone_hint">XXX XXXX XXXX</string>
+    <string name="driver_no_account">Belum punya akun?</string>
+    <string name="driver_contact_admin">Hubungi admin</string>
+    <string name="driver_admin_help_title">Akun driver</string>
+    <string name="driver_admin_help_message">Akun driver dibuat oleh administrator. Hubungi petugas operasional UMN untuk mendapatkan nomor telepon dan password akun Anda.</string>
+    <string name="driver_admin_help_ok">Mengerti</string>
     <string name="driver_password_change_title">Ganti password driver</string>
     <string name="driver_password_change_description">Ganti password sementara sebelum menjalankan trip.</string>
     <string name="driver_temporary_password">Password sementara</string>
@@ -77,6 +83,10 @@
     </plurals>
     <string name="driver_advance_stop">Tiba di halte berikutnya</string>
     <string name="driver_finish_trip">Selesaikan perjalanan</string>
+    <string name="location_service_title">ShuttleSpot sedang berbagi lokasi bus</string>
+    <string name="location_service_message">Driver sedang menjalankan trip. Lokasi dikirim ke penumpang.</string>
+    <string name="location_service_channel_name">Lokasi bus</string>
+    <string name="location_service_channel_description">Notifikasi persisten saat driver berbagi lokasi</string>
     <string name="registration_complete_message">Terima kasih telah\nregistrasi di ShuttleSpot!</string>
     <string name="registration_complete_action">Oke!</string>
 </resources>

@@ -13,6 +13,7 @@ import io.github.jan.supabase.auth.status.SessionStatus
 import io.github.jan.supabase.auth.user.UserInfo
 import io.github.jan.supabase.auth.OtpType
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -138,7 +139,12 @@ class SupabaseAuthDataSourceImpl @Inject constructor(
 
             SignInResult.Success(session)
         }.getOrElse { error ->
-            SignInResult.Rejected(error.toSafeAuthMessage())
+            SignInResult.Rejected(error.toPassengerSignInMessage {
+                client.postgrest.rpc(
+                    function = "student_account_exists",
+                    parameters = buildJsonObject { put("p_email", normalizedEmail) },
+                ).decodeAs<Boolean>()
+            })
         }
     }
 

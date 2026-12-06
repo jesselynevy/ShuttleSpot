@@ -7,8 +7,8 @@ import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.composable
 import com.beg.shuttlespot.core.model.UserRole
-import com.beg.shuttlespot.core.ui.components.PlaceholderScreen
 import com.beg.shuttlespot.feature.driver.livetrip.DriverLiveTripScreen
+import com.beg.shuttlespot.feature.driver.livetrip.DriverTripCompleteScreen
 
 // Defines the driver flow route type.
 object DriverFlowRoute {
@@ -33,11 +33,7 @@ fun NavGraphBuilder.driverFlowNavGraph(navController: NavHostController) {
 
     composable(DriverFlowRoute.TRIP_COMPLETE) {
         RequireRole(UserRole.DRIVER, navController) {
-            PlaceholderScreen(
-                "Perjalanan selesai",
-                "Ringkasan rute, kendaraan, dan nomor trip akan tampil di sini.",
-                "Kembali ke beranda",
-            ) {
+            DriverTripCompleteScreen {
                 navController.popBackStack(MainRoute.SHELL, inclusive = false)
             }
         }

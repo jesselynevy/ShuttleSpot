@@ -38,15 +38,19 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
+import com.beg.shuttlespot.core.model.GeoPoint
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.ui.components.DriverTripStatusSheet
+import com.beg.shuttlespot.core.ui.components.NoticeBar
 import com.beg.shuttlespot.core.ui.components.OpenStreetMap
 import com.beg.shuttlespot.core.ui.theme.CircularShape
 import com.beg.shuttlespot.core.ui.theme.LocalExtendedColors
+import com.beg.shuttlespot.core.ui.theme.ShuttleSpotTheme
 import kotlinx.coroutines.launch
 
 @Composable
@@ -72,6 +76,7 @@ fun DriverLiveTripScreen(
         onRetry = viewModel::retry,
         onAdvanceStop = viewModel::advanceStop,
         onFinishTrip = viewModel::finishTrip,
+        showMap = true,
     )
 }
 
@@ -86,6 +91,8 @@ private fun DriverLiveTripContent(
     onRetry: () -> Unit,
     onAdvanceStop: () -> Unit,
     onFinishTrip: () -> Unit,
+    showMap : Boolean, // for preview needs
+    noticeMessage: String? = null,
 ) {
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.PartiallyExpanded,
@@ -96,20 +103,25 @@ private fun DriverLiveTripContent(
     var focusBusTrigger by remember { mutableIntStateOf(0) }
     val routePath = remember(mapState.path) { mapState.path.map { it.latitude to it.longitude } }
 
+
     BottomSheetScaffold(
         scaffoldState = scaffoldState,
         sheetPeekHeight = 270.dp,
         sheetContainerColor = MaterialTheme.colorScheme.background,
         sheetContent = {
             if (trip != null) {
-                DriverTripStatusSheet(
-                    trip = trip,
-                    isAtNextStop = mapState.isAtNextStop,
-                    actionInProgress = actionInProgress,
-                    onAdvanceStop = onAdvanceStop,
-                    onFinishTrip = onFinishTrip,
-                    modifier = Modifier.navigationBarsPadding(),
-                )
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    DriverTripStatusSheet(
+                        trip = trip,
+                        isAtNextStop = mapState.isAtNextStop,
+                        actionInProgress = actionInProgress,
+                        onAdvanceStop = onAdvanceStop,
+                        onFinishTrip = onFinishTrip,
+                        routeName = mapState.routeName.ifBlank { trip.routeId },
+                        routeDistance = mapState.path.routeDistanceLabel(),
+                        modifier = Modifier.navigationBarsPadding(),
+                    )
+                }
             } else {
                 Column(
                     modifier = Modifier.fillMaxWidth().padding(24.dp),
@@ -132,17 +144,30 @@ private fun DriverLiveTripContent(
         },
     ) {
         Box(Modifier.fillMaxSize()) {
-            OpenStreetMap(
-                modifier = Modifier.fillMaxSize().semantics {
-                    contentDescription = "Peta perjalanan driver"
-                },
-                latitude = mapState.busLocation?.latitude
-                    ?: mapState.stops.firstOrNull()?.latitude ?: -6.2561,
-                longitude = mapState.busLocation?.longitude
-                    ?: mapState.stops.firstOrNull()?.longitude ?: 106.6186,
-                markers = mapState.markers,
-                routePath = routePath,
-                focusBusTrigger = focusBusTrigger,
+            if (showMap) {
+                OpenStreetMap(
+                    modifier = Modifier.fillMaxSize().semantics {
+                        contentDescription = "Peta perjalanan driver"
+                    },
+                    latitude = mapState.busLocation?.latitude
+                        ?: mapState.stops.firstOrNull()?.latitude ?: -6.2561,
+                    longitude = mapState.busLocation?.longitude
+                        ?: mapState.stops.firstOrNull()?.longitude ?: 106.6186,
+                    markers = mapState.markers,
+                    routePath = routePath,
+                    focusBusTrigger = focusBusTrigger,
+                )
+            } else {
+                Surface(
+                    modifier = Modifier.fillMaxSize(),
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                ) {}
+            }
+            NoticeBar(
+                message = noticeMessage,
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .padding(bottom = 270.dp),
             )
 
             Column(
@@ -218,5 +243,62 @@ private fun DriverLiveTripContent(
                 }
             }
         }
+    }
+}
+
+private fun List<GeoPoint>.routeDistanceLabel(): String {
+    if (size < 2) return "Belum tersedia"
+    val meters = zipWithNext().sumOf { (start, end) ->
+        val dLat = Math.toRadians(end.latitude - start.latitude)
+        val dLon = Math.toRadians(end.longitude - start.longitude)
+        val a = kotlin.math.sin(dLat / 2).let { it * it } +
+            kotlin.math.cos(Math.toRadians(start.latitude)) * kotlin.math.cos(Math.toRadians(end.latitude)) *
+            kotlin.math.sin(dLon / 2).let { it * it }
+        2 * 6_371_000.0 * kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0, 1.0)))
+    }
+    return "%.1f km".format(meters / 1_000.0)
+}
+
+@Preview(showBackground = true)
+@Composable
+fun DriverLiveTripAllPassengersBoardedPreview() {
+    ShuttleSpotTheme {
+        DriverLiveTripContent(
+            state = DriverLiveTripUiState.Ready(
+                trip = DriverTripSnapshot(
+                    tripId = "preview-trip",
+                    routeId = "bsd-umn",
+                    vehicleLabel = "Bus 01",
+                    status = TripLifecycle.ACTIVE,
+                    currentStopName = "Halte Jababeka II",
+                    nextStopName = "Halte UMN",
+                    currentStopSequence = 2,
+                    totalStops = 8,
+                    waitingPassengerCount = 0,
+                ),
+            ),
+            trip = DriverTripSnapshot(
+                tripId = "preview-trip",
+                routeId = "bsd-umn",
+                vehicleLabel = "Bus 01",
+                status = TripLifecycle.ACTIVE,
+                currentStopName = "Halte Jababeka II",
+                nextStopName = "Halte UMN",
+                currentStopSequence = 2,
+                totalStops = 8,
+                waitingPassengerCount = 0,
+            ),
+            mapState = DriverRouteMapState(
+                routeName = "Rute BSD",
+                isAtNextStop = true,
+            ),
+            actionInProgress = false,
+            onBack = {},
+            onRetry = {},
+            onAdvanceStop = {},
+            onFinishTrip = {},
+            showMap = false,
+            noticeMessage = "Semua penumpang sudah naik!",
+        )
     }
 }

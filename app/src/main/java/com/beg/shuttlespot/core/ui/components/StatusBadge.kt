@@ -48,7 +48,7 @@ fun StatusBadge(text: String, color : LabelColor, style : LabelStyle = LabelStyl
 
 @Composable
 // Renders the get label colors UI section.
-private fun getLabelColors(color : LabelColor, style : LabelStyle) : Pair<Color, Color> {
+fun getLabelColors(color : LabelColor, style : LabelStyle) : Pair<Color, Color> {
     val extended = LocalExtendedColors.current
     val scheme = MaterialTheme.colorScheme
     val (soft, content)  = when(color) {

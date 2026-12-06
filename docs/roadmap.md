@@ -6,6 +6,8 @@ The approved [Flow ShuttleSpot](https://docs.google.com/document/d/17YCPWTSPf85N
 
 The Supabase/Room/Realtime/FCM content below is the **online-storage roadmap and proposal explanation**. Supabase Auth and route refresh are configured. Passenger preference and boarding mutations have versioned Room outbox delivery, authenticated Postgres RPCs, bounded retry, idempotency, and pgTAP RLS coverage. Driver GPS now uses a bounded Room outbox, WorkManager retry, and an idempotent location RPC. Realtime trip delivery and FCM delivery remain planned for the roadmap milestone.
 
+Driver UI now shows a final-stop trip summary before the finish action and a dedicated trip-complete screen afterward. Route name, served-stop count, and route-geometry distance are derived from available data; duration, bus capacity, punctuality, and total boarded passengers still need reporting fields before they can be shown accurately.
+
 ## Proposal requirement
 
 The proposal must explicitly state an online data-storage plan; this is a pass/fail checklist item. It should also show database flow in the overall flowchart and at least one data-related mockup explanation. Offline-first Room sync is an extra-credit capability. :codex-file-citation{path="C:\Users\User\Downloads\IF570_Project_Proposal_Assignment_Rubric (3).pdf" purpose="source"}

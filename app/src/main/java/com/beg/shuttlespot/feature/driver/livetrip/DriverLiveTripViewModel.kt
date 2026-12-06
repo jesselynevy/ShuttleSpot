@@ -4,11 +4,13 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
+import com.beg.shuttlespot.core.model.GeoPoint
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.DriverLocationOutbox
 import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.RoutePaths
 import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -55,15 +57,23 @@ class DriverLiveTripViewModel @Inject constructor(
 
     val mapState: StateFlow<DriverRouteMapState> = combine(routeDetails, state, locations.latest) { details, tripState, location ->
         val trip = (tripState as? DriverLiveTripUiState.Ready)?.trip
-        val nextStop = details?.stops?.firstOrNull { it.name == trip?.nextStopName }
-        val atNextStop = location != null && nextStop?.latitude != null && nextStop.longitude != null &&
-            distanceMeters(location.latitude, location.longitude, nextStop.latitude, nextStop.longitude) <= ARRIVAL_RADIUS_METERS
+        val finalStopReached = trip != null && trip.currentStopSequence >= trip.totalStops
+        val targetStopName = if (finalStopReached) trip?.currentStopName else trip?.nextStopName
+        val targetStop = details?.stops?.firstOrNull { it.name == targetStopName }
+        val atTargetStop =
+            location != null &&
+                    targetStop?.latitude != null &&
+                    targetStop.longitude != null &&
+                    RoutePaths.haversineMeters(
+                        GeoPoint(location.latitude, location.longitude),
+                        GeoPoint(targetStop.latitude, targetStop.longitude),
+                    ) <= ARRIVAL_RADIUS_METERS
         DriverRouteMapState(
             routeName = details?.route?.name.orEmpty(),
             stops = details?.stops.orEmpty().sortedBy { it.sequence },
             path = details?.path.orEmpty(),
             busLocation = location,
-            isAtNextStop = atNextStop,
+            isAtNextStop = atTargetStop,
         )
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), DriverRouteMapState())
 
@@ -79,6 +89,9 @@ class DriverLiveTripViewModel @Inject constructor(
     fun retry() = viewModelScope.launch { loadTrip() }
     fun advanceStop() = mutate { trip -> trips.advanceStop(trip.tripId) }
     fun finishTrip() = mutate { trip ->
+        if (trip.currentStopSequence < trip.totalStops) {
+            trips.advanceStop(trip.tripId)
+        }
         trips.finishTrip(trip.tripId).also {
             locationPublisher.stop()
             locationOutbox.clearTrip(trip.tripId)
@@ -110,14 +123,4 @@ class DriverLiveTripViewModel @Inject constructor(
     private companion object {
         const val ARRIVAL_RADIUS_METERS = 40.0
     }
-}
-
-private fun distanceMeters(lat1: Double, lon1: Double, lat2: Double, lon2: Double): Double {
-    val radius = 6_371_000.0
-    val dLat = Math.toRadians(lat2 - lat1)
-    val dLon = Math.toRadians(lon2 - lon1)
-    val a = kotlin.math.sin(dLat / 2).let { it * it } +
-        kotlin.math.cos(Math.toRadians(lat1)) * kotlin.math.cos(Math.toRadians(lat2)) *
-        kotlin.math.sin(dLon / 2).let { it * it }
-    return 2 * radius * kotlin.math.asin(kotlin.math.sqrt(a.coerceIn(0.0, 1.0)))
 }

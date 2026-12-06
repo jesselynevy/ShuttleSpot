@@ -49,9 +49,9 @@ The first-login password-change screen aligns its heading and centered guidance 
 ## Core flow: driver MVP
 
 1. The driver signs in with an administrator-provisioned phone/password account and replaces the temporary password on first login.
-2. They load only the trip assigned to their authenticated profile and start it through validated server RPCs. Foreground location publishing remains a later integration.
-3. At each stop they confirm progress and can see the count of passenger boarding intents.
-4. They end the trip and location sharing stops.
+2. They load only the trip assigned to their authenticated profile and start it through validated server RPCs. During an active trip, foreground GPS samples are stored in the Room outbox and retried through WorkManager.
+3. At each stop they confirm progress and can see the count of passenger boarding intents. When the bus reaches the final route stop, the sheet shows a trip summary before the driver confirms completion.
+4. Confirming completion updates the trip status, stops location sharing, and opens a completion screen. Duration, capacity, punctuality, and total boarded passengers remain unavailable until the trip data model exposes them.
 
 ## Must-have (final-exam MVP)
 
@@ -63,7 +63,7 @@ The first-login password-change screen aligns its heading and centered guidance 
 - A distinct general-announcement preview and personal notification surface.
 - Passenger P0 screens sufficient for the capture-ready MVP flow; driver UI is P1 after passenger P0.
 
-Current implementation uses Supabase Auth for passenger accounts. The repository now contains the pending hosted migrations and Android integration for administrator-provisioned driver credentials and authenticated trip RPCs. Drivers enter phone/password, which the auth adapter maps to a private confirmed email alias; this avoids SMS/Twilio and does not expose the alias in the UI. The driver path remains unavailable in the hosted build until those migrations are deployed. The Android driver flow exposes loading, no-assignment, active, completed, and retry states. Route catalogue refresh reads Supabase and caches it in Room, while deterministic demo data remains available only for demo builds. Non-secret sessions, cached route data, saved primary route selection, latest passenger trip state, boarding intents, and the personal notification inbox persist in Room. FCM delivery, real driver GPS publishing, and Realtime trip updates remain planned integrations.
+Current implementation uses Supabase Auth for passenger accounts. The repository now contains the pending hosted migrations and Android integration for administrator-provisioned driver credentials and authenticated trip RPCs. Drivers enter phone/password, which the auth adapter maps to a private confirmed email alias; this avoids SMS/Twilio and does not expose the alias in the UI. The driver path remains unavailable in the hosted build until those migrations are deployed. The Android driver flow exposes loading, no-assignment, active, completed, and retry states. Route catalogue refresh reads Supabase and caches it in Room, while deterministic demo data remains available only for demo builds. Non-secret sessions, cached route data, saved primary route selection, latest passenger trip state, boarding intents, and the personal notification inbox persist in Room. FCM delivery and Realtime trip updates remain planned integrations.
 
 ## Native-device requirements
 

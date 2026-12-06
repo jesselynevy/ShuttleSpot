@@ -6,6 +6,7 @@ package com.beg.shuttlespot.feature.auth
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.AppSession
+import com.beg.shuttlespot.data.repository.NotificationRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.SharingStarted
@@ -25,10 +26,14 @@ sealed interface SessionUiState {
 
 @HiltViewModel
 // Defines the session view model type.
-class SessionViewModel @Inject constructor(private val repository: SessionRepository) : ViewModel() {
+class SessionViewModel @Inject constructor(
+    private val repository: SessionRepository,
+    private val notificationRepository: NotificationRepository,
+) : ViewModel() {
     init {
         viewModelScope.launch {
             repository.restoreSession()
+            runCatching { notificationRepository.syncTokenWithActiveSession() }
         }
     }
 

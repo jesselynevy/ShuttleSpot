@@ -10,8 +10,8 @@ import com.beg.shuttlespot.core.model.RouteDetails
 import com.beg.shuttlespot.core.model.RouteSelection
 import com.beg.shuttlespot.core.model.Stop
 import com.beg.shuttlespot.core.model.TimetableEntry
+import com.beg.shuttlespot.data.repository.NotificationRepository
 import com.beg.shuttlespot.data.repository.RouteRepository
-// Dependencies used by this file.
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -67,7 +67,8 @@ private fun List<TimetableEntry>.timeFor(stopName: String, isPickup: Boolean): S
 @HiltViewModel
 // Defines the route selection view model type.
 class RouteSelectionViewModel @Inject constructor(
-    private val routeRepository: RouteRepository
+    private val routeRepository: RouteRepository,
+    private val notificationRepository: NotificationRepository,
 ) : ViewModel() {
     private val _uiState = MutableStateFlow(RouteSelectionUiState())
     val uiState: StateFlow<RouteSelectionUiState> = _uiState.asStateFlow()
@@ -188,7 +189,15 @@ class RouteSelectionViewModel @Inject constructor(
         // Performs this state update asynchronously in the ViewModel scope.
         viewModelScope.launch {
             runCatching { routeRepository.savePrimaryRoute(route.route.id, pickup.id, destination.id) }
-                .onSuccess { _uiState.update { it.copy(showTimetable = false, selectionSaved = true, errorMessage = null) } }
+                .onSuccess {
+                    _uiState.update { it.copy(showTimetable = false, selectionSaved = true, errorMessage = null) }
+                    // Update FCM route topic subscription & sync token
+                    notificationRepository.updateRouteTopicSubscription(
+                        oldRouteId = primarySelection?.routeId,
+                        newRouteId = route.route.id,
+                    )
+                    notificationRepository.syncTokenWithActiveSession()
+                }
                 .onFailure { error -> _uiState.update { it.copy(errorMessage = error.message ?: "Pilihan rute belum dapat disimpan.") } }
         }
     }

@@ -1,14 +1,22 @@
 package com.beg.shuttlespot.feature.passenger.route
 
+import com.beg.shuttlespot.core.model.AppNotification
 import com.beg.shuttlespot.data.repository.InMemoryRouteRepository
-import kotlinx.coroutines.runBlocking
+import com.beg.shuttlespot.data.repository.NotificationRepository
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.setMain
 import org.junit.After
-import org.junit.Assert.*
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 
@@ -18,7 +26,7 @@ class RouteSelectionViewModelTest {
     @After fun tearDown() = Dispatchers.resetMain()
 
     @Test fun `onboarding requires a pickup followed by a later destination`() {
-        val viewModel = RouteSelectionViewModel(InMemoryRouteRepository())
+        val viewModel = RouteSelectionViewModel(InMemoryRouteRepository(), FakeNotificationRepository())
         viewModel.selectRoute("bsd_umn", useDefaults = false)
         assertNull(viewModel.uiState.value.pickupStop)
         assertNull(viewModel.uiState.value.destinationStop)
@@ -38,7 +46,7 @@ class RouteSelectionViewModelTest {
     @Test fun `discarding an unconfirmed replacement restores the saved primary route`() = runBlocking {
         val repository = InMemoryRouteRepository()
         repository.savePrimaryRoute("bsd_umn", "bsd_umn_3", "bsd_umn_9")
-        val viewModel = RouteSelectionViewModel(repository)
+        val viewModel = RouteSelectionViewModel(repository, FakeNotificationRepository())
 
         viewModel.selectRoute("grogol_umn", useDefaults = false)
         viewModel.selectOnboardingStop("grogol_umn_1")
@@ -51,4 +59,12 @@ class RouteSelectionViewModelTest {
         assertEquals("bsd_umn_3", viewModel.uiState.value.pickupStopId)
         assertEquals("bsd_umn_9", viewModel.uiState.value.destinationStopId)
     }
+}
+
+private class FakeNotificationRepository : NotificationRepository {
+    override fun observeNotifications(profileId: String): Flow<List<AppNotification>> = flowOf(emptyList())
+    override suspend fun markRead(id: String) = Unit
+    override suspend fun clear(profileId: String) = Unit
+    override suspend fun updateRouteTopicSubscription(oldRouteId: String?, newRouteId: String) = Unit
+    override suspend fun syncTokenWithActiveSession(fcmToken: String?, profileIdOverride: String?) = Unit
 }

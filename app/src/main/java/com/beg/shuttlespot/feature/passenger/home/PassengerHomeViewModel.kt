@@ -6,18 +6,20 @@ package com.beg.shuttlespot.feature.passenger.home
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.ActiveTripSnapshot
+import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.BoardingIntentStatus
 import com.beg.shuttlespot.core.model.TripStatus
+import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.PassengerTripRepository
 import com.beg.shuttlespot.data.repository.RouteRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 
@@ -26,8 +28,13 @@ import javax.inject.Inject
 // Defines the passenger home view model type.
 class PassengerHomeViewModel @Inject constructor(
     private val repository: PassengerTripRepository,
-    routeRepository: RouteRepository
+    routeRepository: RouteRepository,
+    announcementRepository: AnnouncementRepository,
 ) : ViewModel() {
+
+    val announcements: StateFlow<List<Announcement>> = announcementRepository.observeAnnouncements()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val trip: StateFlow<ActiveTripSnapshot?> = routeRepository.observePrimarySelection()
         .flatMapLatest { selection ->
             selection?.let { repository.observeActiveTrip(it.routeId) } ?: flowOf(null)
@@ -45,7 +52,6 @@ class PassengerHomeViewModel @Inject constructor(
             }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
-
 
     val state: StateFlow<PassengerHomeUiState> = routeRepository.observePrimarySelection()
         .flatMapLatest { selection ->

@@ -63,6 +63,9 @@ interface ShuttleSpotDao {
     @Query("SELECT * FROM trip_snapshots WHERE routeId = :routeId ORDER BY updatedAtEpochMillis DESC LIMIT 1")
     fun observeTripSnapshot(routeId: String): Flow<TripSnapshotEntity?>
 
+    @Query("SELECT * FROM trip_snapshots WHERE routeId = :routeId ORDER BY updatedAtEpochMillis DESC LIMIT 1")
+    suspend fun getTripSnapshot(routeId: String): TripSnapshotEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertTripSnapshot(snapshot: TripSnapshotEntity)
 
@@ -98,4 +101,13 @@ interface ShuttleSpotDao {
 
     @Query("DELETE FROM cached_notifications WHERE profileId = :profileId")
     suspend fun clearNotifications(profileId: String)
+
+    @Query("SELECT * FROM cached_announcements ORDER BY publishedAtEpochMillis DESC")
+    fun observeAnnouncements(): Flow<List<CachedAnnouncementEntity>>
+
+    @Query("SELECT * FROM cached_announcements WHERE routeId IS NULL OR routeId = '' OR routeId = 'all' OR routeId = :routeId ORDER BY publishedAtEpochMillis DESC")
+    fun observeAnnouncementsForRoute(routeId: String): Flow<List<CachedAnnouncementEntity>>
+
+    @Insert(onConflict = OnConflictStrategy.REPLACE)
+    suspend fun upsertAnnouncements(items: List<CachedAnnouncementEntity>)
 }

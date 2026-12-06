@@ -7,6 +7,7 @@ import com.beg.shuttlespot.core.model.RouteDetails
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.DriverLocationOutbox
 import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -36,6 +37,7 @@ sealed interface DriverHomeUiState {
 class DriverHomeViewModel @Inject constructor(
     private val trips: DriverTripRepository,
     private val locationPublisher: LocationPublisher,
+    private val locationOutbox: DriverLocationOutbox,
     private val routes: RouteRepository,
     sessions: SessionRepository,
 ) : ViewModel() {
@@ -66,7 +68,10 @@ class DriverHomeViewModel @Inject constructor(
     fun advanceStop() = mutate { trip -> trips.advanceStop(trip.tripId) }
 
     fun finishTrip() = mutate { trip ->
-        trips.finishTrip(trip.tripId).also { locationPublisher.stop() }
+        trips.finishTrip(trip.tripId).also {
+            locationPublisher.stop()
+            locationOutbox.clearTrip(trip.tripId)
+        }
     }
 
     private suspend fun loadTrip() {

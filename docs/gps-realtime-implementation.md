@@ -25,7 +25,7 @@ Tujuan: saat driver menjalankan trip aktif, posisi GPS-nya dimasukkan ke tabel
 | `data/location/FusedLocationPublisher.kt` | Baru | Implementasi `LocationPublisher` | Adapter tipis: `start(tripId)`/`stop()` cuma menghidupkan/mematikan service di atas. ViewModel tidak tahu detail service. |
 | `data/repository/DriverTripRepository.kt` | Ubah | Kontrak repository | Tambah method `publishLocation(tripId, lat, lng, accuracy, timestamp)` sebagai titik tunggal pengiriman lokasi. |
 | `data/repository/InMemoryDriverTripRepository.kt` | Ubah | Adapter demo | `publishLocation` hanya log (tidak kirim ke mana-mana) saat `USE_DEMO_DATA=true`. |
-| `data/remote/SupabaseDriverTripRepository.kt` | Ubah | Adapter produksi | `publishLocation` melakukan `postgrest["vehicle_locations"].insert(...)`. Gagal diam-diam (log) kalau RLS tolak/offline — satu sampel hilang tidak kritis. |
+| `data/remote/SupabaseDriverTripRepository.kt` | Ubah | Adapter produksi | Trip memakai RPC aman; sampel lokasi disimpan ke Room outbox dan dikirim oleh worker melalui RPC `publish_vehicle_location`. |
 | `di/RepositoryModule.kt` | Ubah | Wiring Hilt | Binding `LocationPublisher` di-gate `USE_DEMO_DATA`: demo → `NoOpLocationPublisher`, produksi → `FusedLocationPublisher`. |
 | `AndroidManifest.xml` | Ubah | Deklarasi service | `<service ... foregroundServiceType="location">`. Permission lokasi/FGS/notifikasi sudah ada sebelumnya. |
 | `feature/driver/trip/DriverTripScreens.kt` | Ubah | Permission flow | Sebelum `startTrip()`, minta runtime permission lokasi + notifikasi. Hanya minta saat fitur dipakai. |
@@ -80,13 +80,13 @@ Room, sehingga UI (marker peta + status) ter-update otomatis tanpa refresh manua
 | 6. Fused Location Provider | ✅ | Dipakai di `ShuttleSpotLocationService`. |
 | 6. Permission saat trip dimulai | ✅ | Di `DriverTripScreens`. |
 | 6. Foreground service hanya selama trip aktif | ✅ | Start di `startTrip`, stop di `finishTrip`. |
-| 6. Migration RPC `publish_vehicle_location` | ❌ | **Deviasi**: pakai `insert` langsung + RLS, bukan RPC security-definer. |
+| 6. Migration RPC `publish_vehicle_location` | ✅ | RPC security-definer memvalidasi driver, trip aktif, koordinat, accuracy, dan timestamp. |
 | 6. Interval 10–15 detik | ⚠️ | Saat ini 5 detik. |
 | 6. Pergerakan bermakna (min displacement) | ❌ | Belum ada `setMinUpdateDistanceMeters`. |
 | 6. Stop saat logout | ❌ | Hanya stop saat finish trip. |
 | 6. State "permission denied / location disabled" | ⚠️ | Denied ada basic; "GPS disabled" belum. |
 | 6. Tidak minta background-location | ✅ | Benar, tidak diminta. |
-| 7. Location outbox (simpan gagal, retry WorkManager, idempotency) | ❌ | **Belum sama sekali** — pakai drop-on-failure. |
+| 7. Location outbox (simpan gagal, retry WorkManager, idempotency) | ✅ | Sampel disimpan ke Room sebelum dikirim; retry memakai WorkManager dan kunci unik server. Antrean dibatasi 20 sampel per trip dan sampel >10 menit dibuang. |
 | 7. Cleanup server lokasi >24 jam | ✅ | `delete_expired_vehicle_locations` sudah ada. |
 | 8. Subscribe active trip pada route passenger | ✅ | Filter `route_id` + `trip_id`. |
 | 8. Terima perubahan trip + lokasi | ✅ | Dua channel realtime. |
@@ -107,11 +107,8 @@ Urut prioritas berdasarkan dampak:
   / `MISSED` / `RIDING` + progress bar + ETA dari posisi bus vs halte pilihan user vs boarding
   intent. Port logika `InMemoryPassengerTripRepository.snapshotFor()` ke `writeToRoom`. Pakai
   `RoutePaths.bsdUmnProgressNear`/`bsdUmnPointAt`. **Paling berdampak ke UX demo.**
-- [ ] **Location outbox (Section 7).** Simpan update lokasi gagal ke Room, retry via WorkManager
-  saat online, idempotency key, batasi jumlah record, pertahankan titik terbaru. Ketahanan offline.
-- [ ] **RPC `publish_vehicle_location` (Section 6).** Ganti direct insert dengan RPC
-  security-definer yang memvalidasi lat/lng/accuracy/timestamp dan ambil driver dari `auth.uid()`.
-  Hardening keamanan server-side.
+- [x] **Location outbox (Section 7).** Sampel lokasi disimpan di Room, dicoba ulang WorkManager saat online, memakai idempotency key, dibatasi 20 record per trip, serta dibersihkan setelah 10 menit atau saat trip selesai.
+- [x] **RPC `publish_vehicle_location` (Section 6).** RPC security-definer memvalidasi lokasi dan mengambil driver dari `auth.uid()`; migration berikutnya menambahkan idempotensi.
 - [ ] **Detail GPS (Section 6).** Interval 5s → 10–15s, tambah min displacement, stop saat logout,
   tampilkan state "GPS/lokasi dimatikan".
 - [ ] **State UI (Section 8).** Tampilkan "terakhir diperbarui X detik lalu", bedakan state offline
@@ -123,10 +120,5 @@ Urut prioritas berdasarkan dampak:
 
 ### Catatan deviasi sadar
 
-Dua deviasi dari plan adalah keputusan sadar untuk mempercepat demo:
-- **Direct insert** (bukan RPC) — fungsional sama, RLS tetap melindungi, tapi validasi
-  server-side kurang.
-- **Drop-on-failure** (bukan outbox) — lebih simpel, tapi lokasi tidak pulih setelah offline.
-
-Untuk demo "fitur jalan", keduanya tidak memblokir. Untuk kesesuaian plan penuh, keduanya perlu
-diperbaiki (lihat to-do #2 dan #3).
+Outbox lokasi menggunakan kunci UUID yang sama untuk setiap retry dan batas lima percobaan yang
+dipakai processor outbox. Sampel tertunda dibatasi per trip dan dibersihkan saat trip selesai.

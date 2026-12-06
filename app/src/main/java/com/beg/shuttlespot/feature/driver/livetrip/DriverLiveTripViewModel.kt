@@ -7,6 +7,7 @@ import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.location.LocationPublisher
+import com.beg.shuttlespot.data.repository.DriverLocationOutbox
 import com.beg.shuttlespot.data.repository.DriverTripRepository
 import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
@@ -38,6 +39,7 @@ sealed interface DriverLiveTripUiState {
 class DriverLiveTripViewModel @Inject constructor(
     private val trips: DriverTripRepository,
     private val locationPublisher: LocationPublisher,
+    private val locationOutbox: DriverLocationOutbox,
     private val locations: DriverLocationStore,
     private val routes: RouteRepository,
     sessions: SessionRepository,
@@ -77,7 +79,10 @@ class DriverLiveTripViewModel @Inject constructor(
     fun retry() = viewModelScope.launch { loadTrip() }
     fun advanceStop() = mutate { trip -> trips.advanceStop(trip.tripId) }
     fun finishTrip() = mutate { trip ->
-        trips.finishTrip(trip.tripId).also { locationPublisher.stop() }
+        trips.finishTrip(trip.tripId).also {
+            locationPublisher.stop()
+            locationOutbox.clearTrip(trip.tripId)
+        }
     }
 
     private suspend fun loadTrip() {

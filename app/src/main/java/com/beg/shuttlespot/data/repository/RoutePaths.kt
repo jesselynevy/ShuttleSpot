@@ -93,6 +93,34 @@ internal object RoutePaths {
         return (BSD_UMN_CUMULATIVE_METERS[bestIndex] / total).toFloat().coerceIn(0f, 1f)
     }
 
+    // universal
+    // finds nearest polyline point and changes it to 0f...1f
+    internal fun progressNear(
+        points: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
+        target: GeoPoint,
+    ): Float {
+        if (points.isEmpty() || cumulativeMeters.size != points.size) return 0f
+
+        val totalDistance = cumulativeMeters.last()
+        if (totalDistance <= 0.0) return 0f
+
+        var nearestIndex = 0
+        var nearestDistance = Double.MAX_VALUE
+
+        points.forEachIndexed { index, point ->
+            val distance = haversineMeters(point, target)
+            if (distance < nearestDistance) {
+                nearestDistance = distance
+                nearestIndex = index
+            }
+        }
+
+        return (cumulativeMeters[nearestIndex] / totalDistance)
+            .toFloat()
+            .coerceIn(0f, 1f)
+    }
+
     /** Decoder Encoded Polyline Algorithm (presisi 1e6). */
     internal fun decodePolyline(encoded: String): List<GeoPoint> {
         val result = ArrayList<GeoPoint>()

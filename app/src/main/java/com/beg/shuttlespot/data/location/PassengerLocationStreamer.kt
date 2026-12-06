@@ -202,15 +202,37 @@ class PassengerLocationStreamer @Inject constructor(
         routeId: String,
         client: SupabaseClient,
     ) {
-        val stops = routes.observeRouteDetails(routeId).first()?.stops.orEmpty()
+        val details = routes.observeRouteDetails(routeId).first()
+
+        val orderedStops = details?.stops.orEmpty()
             .sortedBy { it.sequence }
-            .mapNotNull { stop ->
+
+        val routePath = details?.path
+            ?.takeIf { it.size >= 2 }
+            ?: orderedStops.mapNotNull { stop ->
                 val lat = stop.latitude ?: return@mapNotNull null
                 val lng = stop.longitude ?: return@mapNotNull null
-                val point = GeoPoint(lat, lng)
-                PassengerStatusDeriver.ResolvedStop(stop.id, stop.name, point, RoutePaths.bsdUmnProgressNear(point))
+                GeoPoint(lat, lng)
             }
-            .sortedBy { it.routeProgress }
+
+        val cumulativeMeters = RoutePaths.cumulativeMeters(routePath)
+
+        val stops = orderedStops.mapNotNull { stop ->
+            val lat = stop.latitude ?: return@mapNotNull null
+            val lng = stop.longitude ?: return@mapNotNull null
+            val point = GeoPoint(lat, lng)
+
+            PassengerStatusDeriver.ResolvedStop(
+                id = stop.id,
+                name = stop.name,
+                point = point,
+                routeProgress = RoutePaths.progressNear(
+                    points = routePath,
+                    cumulativeMeters = cumulativeMeters,
+                    target = point,
+                ),
+            )
+        }.sortedBy { it.routeProgress }
 
         android.util.Log.d("Streamer", "streamLocationsForTrip START trip=$tripId")
         val channel = client.channel("passenger-location:$tripId")
@@ -225,7 +247,13 @@ class PassengerLocationStreamer @Inject constructor(
             flow.collect { action ->
                 android.util.Log.d("Streamer", "LOCATION event: ${action.record}")
                 val row = action.decodeRecord<RemoteVehicleLocationDto>()
-                writeToRoom(row, routeId, stops)
+                writeToRoom(
+                    row = row,
+                    routeId = routeId,
+                    routePath = routePath,
+                    cumulativeMeters = cumulativeMeters,
+                    stops = stops,
+                )
                 android.util.Log.d("Streamer", "wrote location to Room: lat=${row.latitude} lng=${row.longitude}")
             }
         } catch (e: Throwable) {
@@ -239,7 +267,11 @@ class PassengerLocationStreamer @Inject constructor(
     }
 
     private suspend fun writeToRoom(
-        row: RemoteVehicleLocationDto, routeId: String, stops: List<PassengerStatusDeriver.ResolvedStop>,
+        row: RemoteVehicleLocationDto,
+        routeId: String,
+        routePath: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
+        stops: List<PassengerStatusDeriver.ResolvedStop>,
     ) {
         val capturedAtMillis = runCatching { Instant.parse(row.capturedAt).toEpochMilli() }
             .getOrDefault(System.currentTimeMillis())
@@ -248,10 +280,12 @@ class PassengerLocationStreamer @Inject constructor(
         val selection = currentSelection?.takeIf { it.routeId == routeId }
         val confirmed = isBoardingConfirmed(row.tripId, selection?.pickupStopId)
         val derived = deriver.deriveFromPoint(
-            GeoPoint(row.latitude, row.longitude),
-            stops,
-            selection?.pickupStopId,
-            confirmed,
+            busPoint = GeoPoint(row.latitude, row.longitude),
+            routePath = routePath,
+            cumulativeMeters = cumulativeMeters,
+            stops = stops,
+            pickupStopId = selection?.pickupStopId,
+            confirmed = confirmed,
         )
 
         val base = dao.getTripSnapshot(routeId)

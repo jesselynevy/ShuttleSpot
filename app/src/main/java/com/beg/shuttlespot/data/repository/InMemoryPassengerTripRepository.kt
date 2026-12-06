@@ -15,20 +15,25 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import javax.inject.Inject
 import javax.inject.Singleton
+
+private data class DemoRouteContext(
+    val routeId: String,
+    val routePath: List<GeoPoint>,
+    val cumulativeMeters: DoubleArray,
+    val stops: List<ResolvedStop>,
+    val selection: RouteSelection,
+)
 
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -41,93 +46,85 @@ class InMemoryPassengerTripRepository @Inject constructor(
     // Logika derivasi status + progress + sticky dipisah ke kelas murni yang dibagi dengan
     // streamer realtime (PassengerLocationStreamer). Instansi sendiri -> sticky demo terpisah.
     private val deriver = PassengerStatusDeriver()
+    // for trip ids of selected route
+    private fun demoTripId(routeId: String) = "demo-trip-$routeId"
+    // function untuk menyimpulkan routeId, titik2 routepath, jarak kumulatif, stops, dan pilihan pilihan rute
+    private val routeContextFlow: Flow<DemoRouteContext?> =
+        routeRepository.observePrimarySelection().flatMapLatest { selection ->
+            if (selection == null) {
+                flowOf(null)
+            } else {
+                routeRepository.observeRouteDetails(selection.routeId).map { details ->
+                    details ?: return@map null
 
-    /**
-     * Satu halte yang sudah "siap-pakai" untuk animasi: id/name/koordinat dari
-     * [RouteRepository]-nya, plus [ResolvedStop.routeProgress]-nya di polyline sudah dihitung
-     * sekali via [RoutePaths.bsdUmnProgressNear] supaya [busTickFlow] bisa langsung mendeteksi
-     * "crossing a stop" tanpa menghitung ulang setiap tick.
-     */
-    private val stopsFlow: Flow<List<ResolvedStop>> =
-        routeRepository.observeRouteDetails(ROUTE_ID)
-            .map { details ->
-                details?.stops.orEmpty()
-                    .sortedBy { it.sequence }
-                    .mapNotNull { stop ->
+                    val orderedStops = details.stops.sortedBy { it.sequence }
+                    val routePath = details.path
+                        .takeIf { it.size >= 2 }
+                        ?: orderedStops.mapNotNull { stop ->
+                            val lat = stop.latitude ?: return@mapNotNull null
+                            val lng = stop.longitude ?: return@mapNotNull null
+                            GeoPoint(lat, lng)
+                        }
+
+                    val cumulativeMeters = RoutePaths.cumulativeMeters(routePath)
+                    val resolvedStops = orderedStops.mapNotNull { stop ->
                         val lat = stop.latitude ?: return@mapNotNull null
                         val lng = stop.longitude ?: return@mapNotNull null
                         val point = GeoPoint(lat, lng)
+
                         ResolvedStop(
                             id = stop.id,
                             name = stop.name,
                             point = point,
-                            routeProgress = RoutePaths.bsdUmnProgressNear(point),
+                            routeProgress = RoutePaths.progressNear(
+                                points = routePath,
+                                cumulativeMeters = cumulativeMeters,
+                                target = point,
+                            ),
                         )
-                    }
+                    }.sortedBy { it.routeProgress }
+
+                    DemoRouteContext(
+                        routeId = selection.routeId,
+                        routePath = routePath,
+                        cumulativeMeters = cumulativeMeters,
+                        stops = resolvedStops,
+                        selection = selection,
+                    )
+                }
             }
-            .distinctUntilChanged()
+        }
     // Defines the bus tick type.
     private data class BusTick(val routeProgress: Float, val isAtStop: Boolean, val arrivedStopIndex: Int?)
 
-    /**
-     * DEMO: posisi bus bergerak sendiri dari halte pertama sampai yang terakhir (UMN),
-     * berhenti sejenak ([DEMO_STOP_DWELL_MILLIS]) di tiap halte di antaranya, lalu
-     * berhenti total begitu sampai -- supaya ada animasi untuk ditunjukkan, tanpa
-     * backend/GPS asli. Daftar halte diambil dari parameter [stops] (yang sendirinya
-     * berasal dari [RouteRepository])
-     * Ganti seluruh blok ini dengan collector dari sumber posisi bus sesungguhnya (WebSocket/polling) saat sudah ada.
-     */
-    // Handles the bus tick flow responsibility.
-    private fun busTickFlow(stops: List<ResolvedStop>): Flow<BusTick> = flow {
-        if (stops.size < 2) return@flow // tidak ada yang bisa dianimasikan
-        var routeProgress = 0f
-        // Fase pembuka demo: bus masih menuju halte pertama, lalu tiba dan menunggu
-        // sebelum berangkat. Ini menjaga urutan status penumpang tetap jelas.
-        emit(BusTick(routeProgress, isAtStop = false, arrivedStopIndex = null))
-        delay(DEMO_INITIAL_APPROACH_MILLIS)
-        emit(BusTick(routeProgress, isAtStop = true, arrivedStopIndex = 0))
-        delay(DEMO_STOP_DWELL_MILLIS)
-        while (true) {
-            delay(DEMO_TICK_MILLIS)
-            val next = routeProgress + (DEMO_TICK_MILLIS.toFloat() / DEMO_FULL_ROUTE_DURATION_MILLIS)
 
-            val arrivedIndex = stops.indexOfFirst { stop ->
-                routeProgress < stop.routeProgress && next >= stop.routeProgress
-            }.takeIf { it >= 0 }
-
-            if (arrivedIndex != null) {
-                routeProgress = stops[arrivedIndex].routeProgress
-                emit(BusTick(routeProgress, isAtStop = true, arrivedStopIndex = arrivedIndex))
-                delay(DEMO_STOP_DWELL_MILLIS)
-                if (routeProgress >= 1f) break
-                continue
-            }
-
-            routeProgress = next
-            if (routeProgress >= 1f) break
-            emit(BusTick(routeProgress, isAtStop = false, arrivedStopIndex = null))
-        }
-    }
 
     private val primarySelectionFlow: Flow<RouteSelection?> =
         routeRepository.observePrimarySelection()
 
     private val intent = MutableStateFlow<BoardingIntent?>(null)
 
-    /**
-     * Flow utama. `flatMapLatest` di luar: setiap kali daftar halte berubah (biasanya
-     * cuma sekali di awal), restart `busTickFlow` dengan daftar baru -- jadi tidak ada
-     * tick yang pakai daftar halte stale. `combine` di dalam: setiap bus tick, perubahan
-     * halte pilihan user, atau perubahan boarding intent memicu `snapshotFor()` baru.
-     */
+    // creates static demo trip snapshot of selected route
     private val activeTrip: StateFlow<ActiveTripSnapshot?> =
-        stopsFlow.flatMapLatest { stops ->
-            if (stops.size < 2) flowOf<ActiveTripSnapshot?>(null)
-            else combine(busTickFlow(stops), primarySelectionFlow, intent) { tick, selection, boardingIntent ->
-                snapshotFor(tick, stops, selection, boardingIntent)
+        combine(routeContextFlow, intent) { context, boardingIntent ->
+            if (context == null || context.stops.size < 2) {
+                null
+            } else {
+                snapshotFor(
+                    tick = BusTick(
+                        routeProgress = 0f,
+                        isAtStop = true,
+                        arrivedStopIndex = 0,
+                    ),
+                    context = context,
+                    boardingIntent = boardingIntent,
+                )
             }
-        }.stateIn(repositoryScope, SharingStarted.Eagerly, null)
-
+        }.stateIn(
+            repositoryScope,
+            SharingStarted.Eagerly,
+            null,
+        )
     /**
      * Menyusun [ActiveTripSnapshot] untuk user demo: hitung apakah user sudah konfirmasi naik,
      * lalu delegasikan derivasi status/progress/ETA ke [PassengerStatusDeriver] (dibagi dengan
@@ -136,27 +133,31 @@ class InMemoryPassengerTripRepository @Inject constructor(
     // Handles the snapshot for responsibility.
     private fun snapshotFor(
         tick: BusTick,
-        stops: List<ResolvedStop>,
-        selection: RouteSelection?,
+        context: DemoRouteContext,
         boardingIntent: BoardingIntent?,
     ): ActiveTripSnapshot {
-        val confirmed = selection != null &&
-            boardingIntent?.tripId == TRIP_ID &&
-            boardingIntent.stopId == selection.pickupStopId &&
-            boardingIntent.status == BoardingIntentStatus.CONFIRMED
+        val selection = context.selection
+
+        val confirmed = boardingIntent?.let { intent ->
+            intent.tripId == demoTripId(context.routeId) &&
+                    intent.stopId == selection.pickupStopId &&
+                    intent.status == BoardingIntentStatus.CONFIRMED
+        } == true
 
         val derived = deriver.derive(
+            routePath = context.routePath,
+            cumulativeMeters = context.cumulativeMeters,
             routeProgress = tick.routeProgress,
             isAtStop = tick.isAtStop,
             arrivedStopIndex = tick.arrivedStopIndex,
-            stops = stops,
-            pickupStopId = selection?.pickupStopId,
+            stops = context.stops,
+            pickupStopId = context.selection.pickupStopId,
             confirmed = confirmed,
         )
 
         val now = System.currentTimeMillis()
         return ActiveTripSnapshot(
-            tripId = TRIP_ID, routeId = ROUTE_ID, vehicleLabel = "D 8801 VBN",
+            tripId = demoTripId(context.routeId), routeId = context.routeId, vehicleLabel = "D 8801 VBN",
             status = derived.status,
             progress = derived.progress,
             previousStopName = derived.previousStopName,
@@ -191,17 +192,4 @@ class InMemoryPassengerTripRepository @Inject constructor(
         }
     }
 
-    private companion object {
-        /** Rute satu-satunya yang punya animasi demo saat ini. */
-        const val ROUTE_ID = "bsd_umn"
-        const val TRIP_ID = "trip-bsd-1"
-        /** Jeda antar tick animasi. Makin kecil = makin halus, makin sering recompute/redraw. */
-        const val DEMO_TICK_MILLIS = 25L
-        /** Lama waktu (ms) bus menempuh SELURUH rute, halte pertama sampai UMN (dipercepat untuk demo). */
-        const val DEMO_FULL_ROUTE_DURATION_MILLIS = 70_000L
-        /** Lama bus "berhenti" tiap kali sampai di satu halte sebelum lanjut jalan. */
-        const val DEMO_STOP_DWELL_MILLIS = 2_000L
-        /** Lama bus tampak menuju halte pertama sebelum tiba, untuk membuka demo. */
-        const val DEMO_INITIAL_APPROACH_MILLIS = 8_000L
-    }
 }

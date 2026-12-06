@@ -36,22 +36,42 @@ class PassengerStatusDeriver {
     // lalu panggil derive
     fun deriveFromPoint(
         busPoint: GeoPoint,
+        routePath: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
         stops: List<ResolvedStop>,
         pickupStopId: String?,
         confirmed: Boolean,
     ): DerivedTrip {
-        val routeProgress = RoutePaths.bsdUmnProgressNear(busPoint)
-        val nearest = stops.withIndex().minByOrNull { RoutePaths.haversineMeters(busPoint, it.value.point) }
+        val routeProgress = RoutePaths.progressNear(
+            points = routePath,
+            cumulativeMeters = cumulativeMeters,
+            target = busPoint,
+        )
+
+        val nearest = stops.withIndex()
+            .minByOrNull { RoutePaths.haversineMeters(busPoint, it.value.point) }
+
         val isAtStop = nearest != null &&
-            RoutePaths.haversineMeters(busPoint, nearest.value.point) <= STOP_RADIUS_METERS
-        val arrivedStopIndex = if (isAtStop) nearest!!.index else null
-        return derive(routeProgress, isAtStop, arrivedStopIndex, stops, pickupStopId, confirmed)
+                RoutePaths.haversineMeters(busPoint, nearest.value.point) <= STOP_RADIUS_METERS
+
+        return derive(
+            routePath = routePath,
+            cumulativeMeters = cumulativeMeters,
+            routeProgress = routeProgress,
+            isAtStop = isAtStop,
+            arrivedStopIndex = if (isAtStop) nearest!!.index else null,
+            stops = stops,
+            pickupStopId = pickupStopId,
+            confirmed = confirmed,
+        )
     }
 
 
     // arrivedStopIndex = index halte tempat berhenti bus sekarang, kalau null berarti sedang bergerak
     // confirmed = penumpang sudah konfirm naik di halte pilihannya
     fun derive(
+        routePath: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
         routeProgress: Float,
         isAtStop: Boolean,
         arrivedStopIndex: Int?,
@@ -82,16 +102,29 @@ class PassengerStatusDeriver {
             else -> TripStatus.EN_ROUTE
         }
 
-        return buildDerived(routeProgress, legIndex, stops, status)
+        return buildDerived(
+            routePath = routePath,
+            cumulativeMeters = cumulativeMeters,
+            routeProgress = routeProgress,
+            legIndex = legIndex,
+            stops = stops,
+            status = status,
+        )
     }
 
     private fun buildDerived(
+        routePath: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
         routeProgress: Float,
         legIndex: Int,
         stops: List<ResolvedStop>,
         status: TripStatus,
     ): DerivedTrip {
-        val point = RoutePaths.bsdUmnPointAt(routeProgress)
+        val point = RoutePaths.pointAt(
+            points = routePath,
+            cumulative = cumulativeMeters,
+            progress = routeProgress,
+        )
         val legStart = stops[legIndex].routeProgress
         val legEnd = stops[legIndex + 1].routeProgress
         val legProgress = if (legEnd > legStart)

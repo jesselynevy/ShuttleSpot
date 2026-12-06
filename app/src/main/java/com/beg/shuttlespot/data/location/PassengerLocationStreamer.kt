@@ -10,6 +10,7 @@ import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
@@ -130,7 +131,7 @@ class PassengerLocationStreamer @Inject constructor(
         // lookup awal, untuk scenario trip sudah active ketika aplikasi dibuka
         // ketika itu terjadi, kita tidak dapat event INSERT/UPDATE untuk itu
         // jadi ini query sekali untuk dijadikan snapshot
-        val currentActiveTripId: String? = runCatching {
+        val activeTripLookup = runCatching {
             client.postgrest["trips"]
                 .select {
                     filter {
@@ -142,9 +143,15 @@ class PassengerLocationStreamer @Inject constructor(
                 .decodeList<RemoteTripStatusDto>()
                 .firstOrNull()?.id
         }.onFailure { android.util.Log.e("Streamer", "initial trips query FAILED", it) }
-            .getOrNull()
+        val currentActiveTripId = activeTripLookup.getOrNull()
         android.util.Log.d("Streamer", "initial active trip lookup: tripId=$currentActiveTripId")
 
+        // Clear an old GPS-derived state
+        if (activeTripLookup.isSuccess && currentActiveTripId == null) {
+            resetSnapshotForInactiveRoute(routeId)
+        }
+
+        var trackedTripId = currentActiveTripId
         var currentJob: Job? = currentActiveTripId?.let { tripId ->
             scope.launch { streamLocationsForTrip(tripId, routeId, client) }
         }
@@ -168,19 +175,35 @@ class PassengerLocationStreamer @Inject constructor(
                 }
 
                 when (row.status) {
-                    // memeriksa apakah ada job yang sudah jalan pada rute aktif supaya menhindari
-                    // double streaming
-                    "active" -> if (currentJob?.isActive != true) {
+                    "active" -> if (trackedTripId != row.id || currentJob?.isActive != true) {
+                        currentJob?.cancel()
+                        deriver.reset()
+                        trackedTripId = row.id
                         currentJob = scope.launch { streamLocationsForTrip(row.id, routeId, client) }
                     }
-                    // ketika status tidak aktif, bersihkan sticky status ( riding, terlewati )
                     else -> {
-                        deriver.reset()
-                        dao.getTripSnapshot(routeId)?.let {
-                            dao.upsertTripSnapshot(it.copy(status = mapped.name, updatedAtEpochMillis = System.currentTimeMillis()))
+                        val isTrackedTrip = trackedTripId == row.id
+                        val noTripIsTracked = trackedTripId == null
+                        if (isTrackedTrip || (noTripIsTracked && row.status == "not_started")) {
+                            if (isTrackedTrip) {
+                                currentJob?.cancel()
+                                currentJob = null
+                                trackedTripId = null
+                            }
+                            if (row.status == "not_started") {
+                                resetSnapshotForInactiveRoute(routeId)
+                            } else {
+                                deriver.reset()
+                                dao.getTripSnapshot(routeId)?.let {
+                                    dao.upsertTripSnapshot(
+                                        it.copy(
+                                            status = mapped.name,
+                                            updatedAtEpochMillis = System.currentTimeMillis(),
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        currentJob?.cancel()
-                        currentJob = null
                     }
                 }
             }
@@ -193,6 +216,25 @@ class PassengerLocationStreamer @Inject constructor(
             tripsChannel.unsubscribe()
             client.realtime.removeChannel(tripsChannel)
         }
+    }
+
+    private suspend fun resetSnapshotForInactiveRoute(routeId: String) {
+        dao.getTripSnapshot(routeId)?.let { snapshot ->
+            dao.upsertTripSnapshot(
+                snapshot.copy(
+                    status = TripStatus.NOT_STARTED.name,
+                    progress = 0f,
+                    previousStopName = null,
+                    nextStopName = null,
+                    etaMinutes = null,
+                    latitude = null,
+                    longitude = null,
+                    capturedAtEpochMillis = null,
+                    updatedAtEpochMillis = System.currentTimeMillis(),
+                )
+            )
+        }
+        deriver.reset()
     }
 
     // subscribe ke INSERT vehicle_locations yang trip_idnya cocok
@@ -244,6 +286,24 @@ class PassengerLocationStreamer @Inject constructor(
         android.util.Log.d("Streamer", "vehicle_locations channel subscribed OK trip=$tripId")
 
         try {
+            // Seed the snapshot with the latest persisted point so GPS events that
+            // happened before this subscription are not missed.
+            val latestLocation = runCatching {
+                client.postgrest["vehicle_locations"]
+                    .select {
+                        filter { eq("trip_id", tripId) }
+                        order(column = "captured_at", order = Order.DESCENDING)
+                        limit(1)
+                    }
+                    .decodeList<RemoteVehicleLocationDto>()
+                    .firstOrNull()
+            }.onFailure { android.util.Log.e("Streamer", "latest location lookup FAILED trip=$tripId", it) }
+                .getOrNull()
+
+            latestLocation?.let { row ->
+                writeToRoom(row, routeId, routePath, cumulativeMeters, stops)
+            }
+
             flow.collect { action ->
                 android.util.Log.d("Streamer", "LOCATION event: ${action.record}")
                 val row = action.decodeRecord<RemoteVehicleLocationDto>()

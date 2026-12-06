@@ -2,8 +2,8 @@ package com.beg.shuttlespot.feature.driver.livetrip
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
-import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.location.LocationPublisher

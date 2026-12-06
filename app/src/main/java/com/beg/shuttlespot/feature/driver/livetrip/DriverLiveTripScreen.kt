@@ -40,8 +40,10 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.TripLifecycle
+import com.beg.shuttlespot.core.ui.components.DriverTripStatusSheet
 import com.beg.shuttlespot.core.ui.components.OpenStreetMap
 import com.beg.shuttlespot.core.ui.theme.CircularShape
 import com.beg.shuttlespot.core.ui.theme.LocalExtendedColors

@@ -1,4 +1,4 @@
-package com.beg.shuttlespot.feature.driver.livetrip
+package com.beg.shuttlespot.core.ui.components
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Arrangement

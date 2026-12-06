@@ -40,18 +40,23 @@ class SupabaseRouteDataSourceImpl @Inject constructor(
             }
             .decodeList<RemoteStopDto>()
 
-        val points = client.from("route_geometry_points")
-            .select(
-                columns = Columns.list(
-                    "route_id",
-                    "sequence",
-                    "latitude",
-                    "longitude",
-                ),
-            ) {
-                order(column = "sequence", order = Order.ASCENDING)
-            }
-            .decodeList<RemoteRoutePointDto>()
+        val points = routes.flatMap { route ->
+            client.from("route_geometry_points")
+                .select(
+                    columns = Columns.list(
+                        "route_id",
+                        "sequence",
+                        "latitude",
+                        "longitude",
+                    ),
+                ) {
+                    filter {
+                        eq("route_id", route.id)
+                    }
+                    order(column = "sequence", order = Order.ASCENDING)
+                }
+                .decodeList<RemoteRoutePointDto>()
+        }
 
         val timetableEntries = client.from("route_timetable_entries")
             .select(

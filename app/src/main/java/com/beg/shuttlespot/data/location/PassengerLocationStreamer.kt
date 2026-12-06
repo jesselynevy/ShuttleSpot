@@ -10,7 +10,6 @@ import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
-import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
@@ -146,7 +145,6 @@ class PassengerLocationStreamer @Inject constructor(
             .getOrNull()
         android.util.Log.d("Streamer", "initial active trip lookup: tripId=$currentActiveTripId")
 
-        var trackedTripId = currentActiveTripId
         var currentJob: Job? = currentActiveTripId?.let { tripId ->
             scope.launch { streamLocationsForTrip(tripId, routeId, client) }
         }
@@ -170,22 +168,19 @@ class PassengerLocationStreamer @Inject constructor(
                 }
 
                 when (row.status) {
-                    "active" -> if (trackedTripId != row.id || currentJob?.isActive != true) {
-                        currentJob?.cancel()
-                        deriver.reset()
-                        trackedTripId = row.id
+                    // memeriksa apakah ada job yang sudah jalan pada rute aktif supaya menhindari
+                    // double streaming
+                    "active" -> if (currentJob?.isActive != true) {
                         currentJob = scope.launch { streamLocationsForTrip(row.id, routeId, client) }
                     }
-                    // Events untuk trip lain di rute yang sama tidak boleh menimpa status
-                    // trip yang sedang dilacak (mis. MISSED menjadi NOT_STARTED).
-                    else -> if (trackedTripId == row.id) {
+                    // ketika status tidak aktif, bersihkan sticky status ( riding, terlewati )
+                    else -> {
                         deriver.reset()
                         dao.getTripSnapshot(routeId)?.let {
                             dao.upsertTripSnapshot(it.copy(status = mapped.name, updatedAtEpochMillis = System.currentTimeMillis()))
                         }
                         currentJob?.cancel()
                         currentJob = null
-                        trackedTripId = null
                     }
                 }
             }
@@ -249,25 +244,6 @@ class PassengerLocationStreamer @Inject constructor(
         android.util.Log.d("Streamer", "vehicle_locations channel subscribed OK trip=$tripId")
 
         try {
-            // Load the latest known point after subscribing. This covers the case where the
-            // bus passed the passenger before this screen/app subscribed to Realtime.
-            val latestLocation = runCatching {
-                client.postgrest["vehicle_locations"]
-                    .select {
-                        filter { eq("trip_id", tripId) }
-                        order(column = "captured_at", order = Order.DESCENDING)
-                        limit(1)
-                    }
-                    .decodeList<RemoteVehicleLocationDto>()
-                    .firstOrNull()
-            }.onFailure { android.util.Log.e("Streamer", "latest location lookup FAILED trip=$tripId", it) }
-                .getOrNull()
-
-            latestLocation?.let { row ->
-                writeToRoom(row, routeId, routePath, cumulativeMeters, stops)
-                android.util.Log.d("Streamer", "wrote latest known location to Room trip=$tripId")
-            }
-
             flow.collect { action ->
                 android.util.Log.d("Streamer", "LOCATION event: ${action.record}")
                 val row = action.decodeRecord<RemoteVehicleLocationDto>()

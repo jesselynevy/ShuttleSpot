@@ -2,6 +2,7 @@ package com.beg.shuttlespot.data.remote
 
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.TripLifecycle
+import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.data.repository.DriverTripException
 import com.beg.shuttlespot.data.repository.DriverTripRepository
 import io.github.jan.supabase.SupabaseClient
@@ -47,6 +48,23 @@ internal fun RemoteDriverTripDto.toDomain() = DriverTripSnapshot(
     waitingPassengerCount = waitingPassengerCount,
 )
 
+@Serializable
+internal data class RemoteStopDemandDto(
+    @SerialName("stop_id") val stopId: String,
+    @SerialName("stop_sequence") val stopSequence: Int,
+    @SerialName("stop_name") val stopName: String,
+    @SerialName("waiting_passenger_count") val waitingPassengerCount: Long = 0,
+    @SerialName("boarded_passenger_count") val boardedPassengerCount: Long = 0,
+)
+
+internal fun RemoteStopDemandDto.toDomain() = StopPassengerDemand(
+    stopId = stopId,
+    stopSequence = stopSequence,
+    stopName = stopName,
+    waitingPassengerCount = waitingPassengerCount.toInt(),
+    boardedPassengerCount = boardedPassengerCount.toInt(),
+)
+
 @Singleton
 class SupabaseDriverTripRepository @Inject constructor(
     private val clientProvider: Provider<SupabaseClient>,
@@ -56,6 +74,13 @@ class SupabaseDriverTripRepository @Inject constructor(
             .rpc("get_assigned_trip")
             .decodeAsOrNull<RemoteDriverTripDto>()
             ?.toDomain()
+    }
+
+    override suspend fun getStopDemand(tripId: String): List<StopPassengerDemand> = runRemote {
+        clientProvider.get().postgrest.rpc(
+            function = "get_stop_demand",
+            parameters = buildJsonObject { put("p_trip_id", tripId) },
+        ).decodeList<RemoteStopDemandDto>().map(RemoteStopDemandDto::toDomain)
     }
 
     override suspend fun startTrip(tripId: String): DriverTripSnapshot =

@@ -44,6 +44,10 @@ fun BusStatusCard(
     onLiveTrip: () -> Unit = {},
     showLiveTrip : Boolean = true,
     boardingConfirmed: Boolean = false,
+    boardingPending: Boolean = false,
+    boardingAtPickup: Boolean = false,
+    passengerBoarded: Boolean = false,
+    onConfirmBoarded: () -> Unit = {},
     /** Fraksi 0f..1f posisi bus pada rute, dipakai [BusRouteProgress]. */
     progress: Float = 0.3f,
     fromStopName: String? = null,
@@ -83,10 +87,10 @@ fun BusStatusCard(
     ){
         if(!showLiveTrip){
             AppButton(
-                text = "Konfirmasi naik Bus",
+                text = boardingButtonText(boardingConfirmed, boardingPending, boardingAtPickup, passengerBoarded),
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !boardingConfirmed,
-                onClick = onBoardingIntent
+                enabled = boardingButtonEnabled(boardingConfirmed, boardingPending, boardingAtPickup, passengerBoarded),
+                onClick = if (boardingConfirmed && boardingAtPickup && !passengerBoarded) onConfirmBoarded else onBoardingIntent,
             )
             Spacer(modifier = Modifier.height(6.dp))
         }
@@ -160,7 +164,7 @@ fun BusStatusCard(
         }
 
         if (showLiveTrip) {
-            ButtonsToShow(busStatus, onBoardingIntent, onLiveTrip, boardingConfirmed)
+            ButtonsToShow(busStatus, onBoardingIntent, onLiveTrip, boardingConfirmed, boardingPending, boardingAtPickup, passengerBoarded, onConfirmBoarded)
         }
     }
 }
@@ -172,6 +176,10 @@ fun ButtonsToShow(
     onBoardingIntent: () -> Unit = {},
     onLiveTrip: () -> Unit = {},
     boardingConfirmed: Boolean = false,
+    boardingPending: Boolean = false,
+    boardingAtPickup: Boolean = false,
+    passengerBoarded: Boolean = false,
+    onConfirmBoarded: () -> Unit = {},
 ){
 
     when(busStatus){
@@ -197,10 +205,10 @@ fun ButtonsToShow(
         else -> { // EN_ROUTE, AT_PICKUP, WAITING_AT_OTHERSTOP
             Spacer(modifier = Modifier.height(6.dp))
             AppButton(
-                text = "Konfirmasi naik Bus",
+                text = boardingButtonText(boardingConfirmed, boardingPending, boardingAtPickup, passengerBoarded),
                 modifier = Modifier.fillMaxWidth(),
-                enabled = !boardingConfirmed,
-                onClick = onBoardingIntent
+                enabled = boardingButtonEnabled(boardingConfirmed, boardingPending, boardingAtPickup, passengerBoarded),
+                onClick = if (boardingConfirmed && boardingAtPickup && !passengerBoarded) onConfirmBoarded else onBoardingIntent,
             )
             Spacer(modifier = Modifier.height(6.dp))
             AppButton(
@@ -212,6 +220,17 @@ fun ButtonsToShow(
         }
     }
 }
+
+private fun boardingButtonText(confirmed: Boolean, pending: Boolean, atPickup: Boolean, boarded: Boolean): String = when {
+    boarded -> "Sudah konfirmasi naik"
+    pending -> "Konfirmasi sedang dikirim"
+    confirmed && atPickup -> "Konfirmasi Sudah Naik Bus"
+    confirmed -> "Menunggu bus di halte"
+    else -> "Konfirmasi naik Bus hari ini"
+}
+
+private fun boardingButtonEnabled(confirmed: Boolean, pending: Boolean, atPickup: Boolean, boarded: Boolean): Boolean =
+    !boarded && !pending && (!confirmed || atPickup)
 
 @Preview(showBackground = true)
 @Composable

@@ -90,6 +90,9 @@ interface ShuttleSpotDao {
     @Query("UPDATE cached_boarding_intents SET status = 'CONFIRMED' WHERE idempotencyKey = :idempotencyKey AND status = 'PENDING_SYNC'")
     suspend fun markBoardingIntentSynced(idempotencyKey: String)
 
+    @Query("UPDATE cached_boarding_intents SET status = 'UNAVAILABLE' WHERE idempotencyKey = :idempotencyKey AND status = 'PENDING_SYNC'")
+    suspend fun markBoardingIntentFailed(idempotencyKey: String)
+
     @Query("SELECT * FROM cached_sessions LIMIT 1")
     fun observeSession(): Flow<CachedSessionEntity?>
 

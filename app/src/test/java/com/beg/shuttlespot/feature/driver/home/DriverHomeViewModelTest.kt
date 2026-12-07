@@ -193,6 +193,8 @@ class DriverHomeViewModelTest {
 private class FakeDriverTripRepository(
     initial: DriverTripSnapshot?,
 ) : DriverTripRepository {
+    override suspend fun getStopDemand(tripId: String) = emptyList<com.beg.shuttlespot.core.model.StopPassengerDemand>()
+
     private var trip = initial
     var loadError: Exception? = null
     var startGate: CompletableDeferred<Unit>? = null

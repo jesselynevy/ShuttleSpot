@@ -41,6 +41,8 @@ import com.beg.shuttlespot.core.ui.theme.ShuttleSpotTheme
 import com.beg.shuttlespot.feature.auth.SessionUiState
 import com.beg.shuttlespot.feature.auth.SessionViewModel
 import com.beg.shuttlespot.feature.passenger.boarding.BoardingIntentDialog
+import com.beg.shuttlespot.feature.passenger.boarding.BoardingIntentViewModel
+import com.beg.shuttlespot.core.model.BoardingIntentStatus
 
 @Composable
 // Renders the passenger home screen UI section.
@@ -52,6 +54,7 @@ fun PassengerHomeScreen(
     onProfile: () -> Unit,
     viewModel: PassengerHomeViewModel = hiltViewModel(),
     sessionViewModel: SessionViewModel = hiltViewModel(),
+    boardingViewModel: BoardingIntentViewModel = hiltViewModel(),
 ) {
     val trip by viewModel.trip.collectAsState()
     val state by viewModel.state.collectAsState(initial = PassengerHomeUiState(PassengerTripStatus.NO_ACTIVE_BUS))
@@ -60,6 +63,7 @@ fun PassengerHomeScreen(
     val displayName = (sessionState as? SessionUiState.Ready)?.session?.displayName ?: "Mahasiswa"
     var showBoardingIntent by remember { mutableStateOf(false) }
     val boardingConfirmed by viewModel.boardingConfirmed.collectAsState()
+    val boardingState by boardingViewModel.state.collectAsState()
     PassengerHomeContent(
         state = state,
         displayName = displayName,
@@ -72,8 +76,12 @@ fun PassengerHomeScreen(
         onProfile = onProfile,
         trip = trip,
         boardingConfirmed = boardingConfirmed,
+        boardingPending = boardingState.intent?.status == BoardingIntentStatus.PENDING_SYNC,
+        boardingAtPickup = boardingState.isBusAtPickupStop,
+        passengerBoarded = boardingState.intent?.status == BoardingIntentStatus.BOARDED,
+        onConfirmBoarded = boardingViewModel::confirmPassengerBoarded,
     )
-    if (showBoardingIntent) BoardingIntentDialog(onDismiss = { showBoardingIntent = false })
+    if (showBoardingIntent) BoardingIntentDialog(onDismiss = { showBoardingIntent = false }, viewModel = boardingViewModel)
 }
 
 @Composable
@@ -90,6 +98,10 @@ fun PassengerHomeContent(
     onProfile: () -> Unit,
     trip: ActiveTripSnapshot?,
     boardingConfirmed: Boolean,
+    boardingPending: Boolean = false,
+    boardingAtPickup: Boolean = false,
+    passengerBoarded: Boolean = false,
+    onConfirmBoarded: () -> Unit = {},
 ) {
     Column(
         modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 24.dp, vertical = 24.dp),
@@ -113,6 +125,10 @@ fun PassengerHomeContent(
                         busStatus = trip?.status ?: TripStatus.NO_ACTIVE_BUS,
                         onBoardingIntent = onBoardingIntent,
                         boardingConfirmed = boardingConfirmed,
+                        boardingPending = boardingPending,
+                        boardingAtPickup = boardingAtPickup,
+                        passengerBoarded = passengerBoarded,
+                        onConfirmBoarded = onConfirmBoarded,
                         progress = trip?.progress ?: 0f,
                         fromStopName = trip?.previousStopName,
                         toStopName = trip?.nextStopName,

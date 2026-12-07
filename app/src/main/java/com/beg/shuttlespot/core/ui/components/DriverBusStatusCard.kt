@@ -193,7 +193,7 @@ private fun DriverStopRow(stop: DriverStopUi) {
         DriverStopState.NEXT -> Triple("Berikutnya", LabelColor.Pending, LabelStyle.Soft)
         DriverStopState.UPCOMING -> Triple("Belum", LabelColor.Grey, LabelStyle.Soft)
     }
-    val countLabel = if (stop.state == DriverStopState.DONE) "Naik" else "Menunggu"
+    val countLabel = "Konfirmasi"
 
     Row(
         modifier = Modifier

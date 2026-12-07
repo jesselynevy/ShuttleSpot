@@ -51,6 +51,7 @@ interface PassengerMutationRemote {
     suspend fun savePreference(mutation: SavePassengerPreferenceMutation)
     suspend fun submitBoardingIntent(mutation: SubmitBoardingIntentMutation)
     suspend fun cancelBoardingIntent(mutation: CancelBoardingIntentMutation)
+    suspend fun confirmPassengerBoarded(tripId: String, stopId: String)
     suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation)
 }
 
@@ -187,6 +188,16 @@ class SupabasePassengerMutationRemote @Inject constructor(
             parameters = buildJsonObject {
                 put("p_trip_id", mutation.tripId)
                 put("p_stop_id", mutation.stopId)
+            },
+        )
+    }
+
+    override suspend fun confirmPassengerBoarded(tripId: String, stopId: String) {
+        clientProvider.get().postgrest.rpc(
+            function = "confirm_passenger_boarded",
+            parameters = buildJsonObject {
+                put("p_trip_id", tripId)
+                put("p_stop_id", stopId)
             },
         )
     }

@@ -35,6 +35,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import com.beg.shuttlespot.feature.passenger.boarding.BoardingIntentDialog
+import com.beg.shuttlespot.feature.passenger.boarding.BoardingIntentViewModel
+import com.beg.shuttlespot.core.model.BoardingIntentStatus
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -63,20 +65,26 @@ import kotlinx.coroutines.launch
 fun LiveTripDemoScreen(
     onBack: () -> Unit,
     viewModel: LiveTripViewModel = hiltViewModel(),
+    boardingViewModel: BoardingIntentViewModel = hiltViewModel(),
 ) {
     val mapState by viewModel.mapState.collectAsState()
     val trip by viewModel.trip.collectAsState()
     val boardingConfirmed by viewModel.boardingConfirmed.collectAsState()
+    val boardingState by boardingViewModel.state.collectAsState()
     var showBoardingIntent by remember { mutableStateOf(false) }
     LiveTripContent(
         trip = trip,
         boardingConfirmed = boardingConfirmed,
+        boardingPending = boardingState.intent?.status == BoardingIntentStatus.PENDING_SYNC,
+        boardingAtPickup = boardingState.isBusAtPickupStop,
+        passengerBoarded = boardingState.intent?.status == BoardingIntentStatus.BOARDED,
+        onConfirmBoarded = boardingViewModel::confirmPassengerBoarded,
         onBack = onBack,
         onBoardingIntent = { showBoardingIntent = true },
         mapState = mapState,
         onSelectStop = viewModel::selectStop,
     )
-    if (showBoardingIntent) BoardingIntentDialog(onDismiss = { showBoardingIntent = false })
+    if (showBoardingIntent) BoardingIntentDialog(onDismiss = { showBoardingIntent = false }, viewModel = boardingViewModel)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -85,6 +93,10 @@ fun LiveTripDemoScreen(
 private fun LiveTripContent(
     trip: ActiveTripSnapshot?,
     boardingConfirmed: Boolean,
+    boardingPending: Boolean,
+    boardingAtPickup: Boolean,
+    passengerBoarded: Boolean,
+    onConfirmBoarded: () -> Unit,
     onBack: () -> Unit,
     onBoardingIntent: () -> Unit,
     mapState: RouteMapUiState,
@@ -115,6 +127,10 @@ private fun LiveTripContent(
                     busStatus = trip?.status ?: TripStatus.NO_ACTIVE_BUS,
                     onBoardingIntent = onBoardingIntent,
                     boardingConfirmed = boardingConfirmed,
+                    boardingPending = boardingPending,
+                    boardingAtPickup = boardingAtPickup,
+                    passengerBoarded = passengerBoarded,
+                    onConfirmBoarded = onConfirmBoarded,
                     showLiveTrip = false,
                     progress = trip?.progress ?: 0f,
                     fromStopName = trip?.previousStopName,

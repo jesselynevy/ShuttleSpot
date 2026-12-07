@@ -25,7 +25,7 @@ fun BoardingIntentDialog(
     viewModel: BoardingIntentViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
-    val confirmed = state.intent?.status in setOf(BoardingIntentStatus.CONFIRMED, BoardingIntentStatus.PENDING_SYNC)
+    val confirmed = state.intent?.status in setOf(BoardingIntentStatus.CONFIRMED, BoardingIntentStatus.PENDING_SYNC, BoardingIntentStatus.BOARDED)
     val containerColor = LocalExtendedColors.current.groupingColor
 
     when {
@@ -40,10 +40,15 @@ fun BoardingIntentDialog(
         confirmed -> AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = containerColor,
-            title = { Text("Sudah dikonfirmasi") },
-            text = { Text(if (state.intent?.status == BoardingIntentStatus.PENDING_SYNC) "Minat naik tersimpan di perangkat dan akan dikirim saat terhubung." else "Minat naik Anda sudah dikonfirmasi untuk bus ini.") },
+            title = { Text(if (state.intent?.status == BoardingIntentStatus.BOARDED) "Konfirmasi naik tersimpan" else "Minat naik tersimpan") },
+            text = { Text(state.errorMessage ?: when {
+                state.intent?.status == BoardingIntentStatus.PENDING_SYNC -> "Konfirmasi tersimpan di perangkat. Tombol naik aktif setelah sinkronisasi dan bus tiba di halte Anda."
+                state.intent?.status == BoardingIntentStatus.BOARDED -> "Anda sudah mengonfirmasi naik bus."
+                state.isBusAtPickupStop -> "Bus sudah di halte Anda. Tekan tombol ‘Konfirmasi Sudah Naik Bus’ pada kartu status."
+                else -> "Tombol konfirmasi naik akan aktif saat bus tiba di halte pickup Anda."
+            }) },
             confirmButton = {
-                AppButton(text = "Batalkan konfirmasi", onClick = { viewModel.cancel(); onDismiss() })
+                AppButton(text = "Tutup", onClick = onDismiss)
             },
             dismissButton = {
                 AppButton(text = "Tutup", variant = ButtonVariant.Secondary, onClick = onDismiss)
@@ -54,10 +59,10 @@ fun BoardingIntentDialog(
             onDismissRequest = onDismiss,
             containerColor = containerColor,
             title = { Text("Konfirmasi minat naik?") },
-            text = { Text("Driver akan melihat satu minat naik untuk perjalanan dan halte ini.") },
+            text = { Text(state.errorMessage ?: "Driver akan melihat minat naik Anda. Setelah bus tiba di halte pickup, Anda dapat mengonfirmasi bahwa sudah naik.") },
             confirmButton = {
                 // viewModel.confirm() sudah mengabaikan panggilan saat isSubmitting.
-                AppButton(text = "Konfirmasi", onClick = { viewModel.confirm(); onDismiss() })
+                AppButton(text = "Konfirmasi naik Bus hari ini", onClick = { viewModel.confirm(); onDismiss() }, enabled = !state.isSubmitting)
             },
             dismissButton = {
                 AppButton(text = "Kembali", variant = ButtonVariant.Secondary, onClick = onDismiss)

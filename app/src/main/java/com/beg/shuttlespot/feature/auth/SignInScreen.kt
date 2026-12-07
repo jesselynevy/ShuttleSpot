@@ -99,11 +99,11 @@ private fun DriverSignInContent(
     var showAdminHelp by remember { mutableStateOf(false) }
     val colors = MaterialTheme.colorScheme
 
-    Box(
+    Column(
         Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding(),
     ) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
         ) {
             Spacer(Modifier.height(168.dp))
@@ -172,11 +172,11 @@ private fun DriverSignInContent(
                 Spacer(Modifier.height(12.dp))
                 Text(it, color = colors.error, style = MaterialTheme.typography.bodyMedium)
             }
-            Spacer(Modifier.height(144.dp))
+            Spacer(Modifier.height(24.dp))
         }
 
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 28.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

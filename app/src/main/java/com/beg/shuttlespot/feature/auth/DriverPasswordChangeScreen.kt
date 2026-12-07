@@ -52,9 +52,9 @@ fun DriverPasswordChangeScreen(
         if (state.passwordUpdated) onPasswordUpdated()
     }
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
         ) {
             Spacer(Modifier.height(168.dp))
@@ -111,7 +111,7 @@ fun DriverPasswordChangeScreen(
                 currentPassword.isNotBlank() &&
                 newPassword.isNotBlank() &&
                 confirmation.isNotBlank(),
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 28.dp, vertical = 16.dp).height(48.dp),
         ) {
             Text(

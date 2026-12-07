@@ -65,9 +65,9 @@ fun SignUpScreen(
         }
     }
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState())
+            Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState())
                 .padding(horizontal = 28.dp),
         ) {
             Spacer(Modifier.height(168.dp))
@@ -171,10 +171,10 @@ fun SignUpScreen(
             state.errorRes?.let {
                 Text(stringResource(it), color = MaterialTheme.colorScheme.error)
             }
-            Spacer(Modifier.height(144.dp))
+            Spacer(Modifier.height(24.dp))
         }
         Column(
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 28.dp, vertical = 16.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {

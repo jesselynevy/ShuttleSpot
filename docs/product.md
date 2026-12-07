@@ -22,6 +22,8 @@ Source: [`docs/source-of-truth.md`](source-of-truth.md), curated from the team's
 | --- | --- | --- |
 | Passenger (student) | Know whether and when to go to the stop | Read routes, buses, ETAs, announcements; set route/stop; signal boarding intent |
 | Driver | Run an assigned trip and provide reliable status | Start/end trip, publish foreground location, progress stops, publish trip announcement |
+
+The driver Home and Live Trip screens are separated into their own feature packages and ViewModels. Live Trip presents the route map with a draggable bottom status sheet; stop arrival changes the ETA label to `Waktu berhenti`. Passenger counts, bus capacity, and punctuality remain placeholders until their operational data source is connected.
 | Admin/staff | Communicate and observe operations | Read fleet/trip state, create announcements, maintain route data |
 
 ## Core flow: passenger MVP
@@ -35,7 +37,7 @@ The detailed authority is the approved [Flow ShuttleSpot](https://docs.google.co
 3. They select a route, pickup stop, destination, and desired time; inspect the route map; review the chosen details; and see registration success.
    The current onboarding route picker has two steps: choose a directional route, then choose the pickup and a later destination from its ordered stops. The catalogue contains the eight routes captured by the prototype. Only Pasar Modern BSD → UMN currently has verified coordinates/geometry; the other routes remain selectable for stops and schedules and explicitly state that map data is unavailable. Selecting `Pilih Rute` opens the Review screen, which summarizes the route and shows the selected pickup and destination times derived from the available timetable.
    Confirming the Review screen saves the route and opens the registration-completion screen with confetti; `Oke!` opens Home. Later route changes retain their separate saved-route confirmation.
-4. Home displays the signed-in passenger's display name, primary route, and pickup stop from the saved onboarding selection. Before a route is saved, those summary fields show `Belum pilih`. Home also displays boarding status, announcements, and either no-bus or active-bus status.
+4. Home displays the signed-in passenger's display name, primary route, and pickup stop from the saved onboarding selection. Before a route is saved, those summary fields show `Belum pilih`. Home also displays boarding status, announcements, and either no-bus or active-bus status. When Supabase confirms there is no active trip for the selected route, stale GPS-derived status from Room is cleared so an earlier `MISSED`/`RIDING` state is not presented as current.
 5. The passenger can open a tracker and confirm boarding once. A confirmed intent disables further confirmation on Home and Live Trip and changes Home's `Hari ini naik?` status to `Naik`; Home and Tracker then show the confirmed state and handle arrived/missed-bus states.
 6. The Route tab displays the saved primary route, pickup, destination, and schedule. Without a saved route it offers `Pilih Rute`; selecting it reuses route/stop selection without onboarding progress. Reviewing a replacement uses `Tetapkan sebagai rute utama`, after which Home updates from the same saved selection.
 
@@ -47,9 +49,9 @@ The first-login password-change screen aligns its heading and centered guidance 
 ## Core flow: driver MVP
 
 1. The driver signs in with an administrator-provisioned phone/password account and replaces the temporary password on first login.
-2. They load only the trip assigned to their authenticated profile and start it through validated server RPCs. Foreground location publishing remains a later integration.
-3. At each stop they confirm progress and can see the count of passenger boarding intents.
-4. They end the trip and location sharing stops.
+2. They load only the trip assigned to their authenticated profile and start it through validated server RPCs. During an active trip, foreground GPS samples are stored in the Room outbox and retried through WorkManager.
+3. At each stop they confirm progress and can see the count of passenger boarding intents. When the bus reaches the final route stop, the sheet shows a trip summary before the driver confirms completion.
+4. Confirming completion updates the trip status, stops location sharing, and opens a completion screen. Duration, capacity, punctuality, and total boarded passengers remain unavailable until the trip data model exposes them.
 
 ## Must-have (final-exam MVP)
 
@@ -61,7 +63,7 @@ The first-login password-change screen aligns its heading and centered guidance 
 - A distinct general-announcement preview and personal notification surface.
 - Passenger P0 screens sufficient for the capture-ready MVP flow; driver UI is P1 after passenger P0.
 
-Current implementation uses Supabase Auth for passenger accounts. The repository now contains the pending hosted migrations and Android integration for administrator-provisioned driver credentials and authenticated trip RPCs. Drivers enter phone/password, which the auth adapter maps to a private confirmed email alias; this avoids SMS/Twilio and does not expose the alias in the UI. The driver path remains unavailable in the hosted build until those migrations are deployed. The Android driver flow exposes loading, no-assignment, active, completed, and retry states. Route catalogue refresh reads Supabase and caches it in Room, while deterministic demo data remains available only for demo builds. Non-secret sessions, cached route data, saved primary route selection, latest passenger trip state, boarding intents, and the personal notification inbox persist in Room. FCM delivery, real driver GPS publishing, and Realtime trip updates remain planned integrations.
+Current implementation uses Supabase Auth for passenger accounts. The repository now contains the pending hosted migrations and Android integration for administrator-provisioned driver credentials and authenticated trip RPCs. Drivers enter phone/password, which the auth adapter maps to a private confirmed email alias; this avoids SMS/Twilio and does not expose the alias in the UI. The driver path remains unavailable in the hosted build until those migrations are deployed. The Android driver flow exposes loading, no-assignment, active, completed, and retry states. Route catalogue refresh reads Supabase and caches it in Room, while deterministic demo data remains available only for demo builds. Demo passenger trip snapshots are seeded from the selected route's cached stops and geometry. Non-secret sessions, cached route data, saved primary route selection, latest passenger trip state, boarding intents, and the personal notification inbox persist in Room. FCM delivery and Realtime trip updates remain planned integrations.
 
 ## Native-device requirements
 

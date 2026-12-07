@@ -20,7 +20,7 @@ import androidx.room.RoomDatabase
         CachedNotificationEntity::class,
         CachedBoardingIntentEntity::class
     ],
-    version = 5,
+    version = 6,
     exportSchema = false
 )
 // Defines the shuttle spot database type.

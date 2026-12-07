@@ -10,6 +10,7 @@ import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.postgrest
+import io.github.jan.supabase.postgrest.query.Order
 import io.github.jan.supabase.realtime.PostgresAction
 import io.github.jan.supabase.realtime.RealtimeChannel
 import io.github.jan.supabase.realtime.channel
@@ -85,7 +86,7 @@ class PassengerLocationStreamer @Inject constructor(
         }
 
         activeJob = scope.launch {
-            sessions.observeSession()
+            sessions.observeSession() // buat cek siapa yang lagi login
                 .flatMapLatest { session ->
                     if (session == null || session.role != UserRole.PASSENGER) {
                         flowOf(null)
@@ -130,7 +131,7 @@ class PassengerLocationStreamer @Inject constructor(
         // lookup awal, untuk scenario trip sudah active ketika aplikasi dibuka
         // ketika itu terjadi, kita tidak dapat event INSERT/UPDATE untuk itu
         // jadi ini query sekali untuk dijadikan snapshot
-        val currentActiveTripId: String? = runCatching {
+        val activeTripLookup = runCatching {
             client.postgrest["trips"]
                 .select {
                     filter {
@@ -142,9 +143,15 @@ class PassengerLocationStreamer @Inject constructor(
                 .decodeList<RemoteTripStatusDto>()
                 .firstOrNull()?.id
         }.onFailure { android.util.Log.e("Streamer", "initial trips query FAILED", it) }
-            .getOrNull()
+        val currentActiveTripId = activeTripLookup.getOrNull()
         android.util.Log.d("Streamer", "initial active trip lookup: tripId=$currentActiveTripId")
 
+        // Clear an old GPS-derived state
+        if (activeTripLookup.isSuccess && currentActiveTripId == null) {
+            resetSnapshotForInactiveRoute(routeId)
+        }
+
+        var trackedTripId = currentActiveTripId
         var currentJob: Job? = currentActiveTripId?.let { tripId ->
             scope.launch { streamLocationsForTrip(tripId, routeId, client) }
         }
@@ -168,19 +175,35 @@ class PassengerLocationStreamer @Inject constructor(
                 }
 
                 when (row.status) {
-                    // memeriksa apakah ada job yang sudah jalan pada rute aktif supaya menhindari
-                    // double streaming
-                    "active" -> if (currentJob?.isActive != true) {
+                    "active" -> if (trackedTripId != row.id || currentJob?.isActive != true) {
+                        currentJob?.cancel()
+                        deriver.reset()
+                        trackedTripId = row.id
                         currentJob = scope.launch { streamLocationsForTrip(row.id, routeId, client) }
                     }
-                    // ketika status tidak aktif, bersihkan sticky status ( riding, terlewati )
                     else -> {
-                        deriver.reset()
-                        dao.getTripSnapshot(routeId)?.let {
-                            dao.upsertTripSnapshot(it.copy(status = mapped.name, updatedAtEpochMillis = System.currentTimeMillis()))
+                        val isTrackedTrip = trackedTripId == row.id
+                        val noTripIsTracked = trackedTripId == null
+                        if (isTrackedTrip || (noTripIsTracked && row.status == "not_started")) {
+                            if (isTrackedTrip) {
+                                currentJob?.cancel()
+                                currentJob = null
+                                trackedTripId = null
+                            }
+                            if (row.status == "not_started") {
+                                resetSnapshotForInactiveRoute(routeId)
+                            } else {
+                                deriver.reset()
+                                dao.getTripSnapshot(routeId)?.let {
+                                    dao.upsertTripSnapshot(
+                                        it.copy(
+                                            status = mapped.name,
+                                            updatedAtEpochMillis = System.currentTimeMillis(),
+                                        )
+                                    )
+                                }
+                            }
                         }
-                        currentJob?.cancel()
-                        currentJob = null
                     }
                 }
             }
@@ -195,6 +218,25 @@ class PassengerLocationStreamer @Inject constructor(
         }
     }
 
+    private suspend fun resetSnapshotForInactiveRoute(routeId: String) {
+        dao.getTripSnapshot(routeId)?.let { snapshot ->
+            dao.upsertTripSnapshot(
+                snapshot.copy(
+                    status = TripStatus.NOT_STARTED.name,
+                    progress = 0f,
+                    previousStopName = null,
+                    nextStopName = null,
+                    etaMinutes = null,
+                    latitude = null,
+                    longitude = null,
+                    capturedAtEpochMillis = null,
+                    updatedAtEpochMillis = System.currentTimeMillis(),
+                )
+            )
+        }
+        deriver.reset()
+    }
+
     // subscribe ke INSERT vehicle_locations yang trip_idnya cocok
     // lalu write ke tiap row ke Room agar UI update real-time
     private suspend fun streamLocationsForTrip(
@@ -202,15 +244,37 @@ class PassengerLocationStreamer @Inject constructor(
         routeId: String,
         client: SupabaseClient,
     ) {
-        val stops = routes.observeRouteDetails(routeId).first()?.stops.orEmpty()
+        val details = routes.observeRouteDetails(routeId).first()
+
+        val orderedStops = details?.stops.orEmpty()
             .sortedBy { it.sequence }
-            .mapNotNull { stop ->
+
+        val routePath = details?.path
+            ?.takeIf { it.size >= 2 }
+            ?: orderedStops.mapNotNull { stop ->
                 val lat = stop.latitude ?: return@mapNotNull null
                 val lng = stop.longitude ?: return@mapNotNull null
-                val point = GeoPoint(lat, lng)
-                PassengerStatusDeriver.ResolvedStop(stop.id, stop.name, point, RoutePaths.bsdUmnProgressNear(point))
+                GeoPoint(lat, lng)
             }
-            .sortedBy { it.routeProgress }
+
+        val cumulativeMeters = RoutePaths.cumulativeMeters(routePath)
+
+        val stops = orderedStops.mapNotNull { stop ->
+            val lat = stop.latitude ?: return@mapNotNull null
+            val lng = stop.longitude ?: return@mapNotNull null
+            val point = GeoPoint(lat, lng)
+
+            PassengerStatusDeriver.ResolvedStop(
+                id = stop.id,
+                name = stop.name,
+                point = point,
+                routeProgress = RoutePaths.progressNear(
+                    points = routePath,
+                    cumulativeMeters = cumulativeMeters,
+                    target = point,
+                ),
+            )
+        }.sortedBy { it.routeProgress }
 
         android.util.Log.d("Streamer", "streamLocationsForTrip START trip=$tripId")
         val channel = client.channel("passenger-location:$tripId")
@@ -222,10 +286,34 @@ class PassengerLocationStreamer @Inject constructor(
         android.util.Log.d("Streamer", "vehicle_locations channel subscribed OK trip=$tripId")
 
         try {
+            // Seed the snapshot with the latest persisted point so GPS events that
+            // happened before this subscription are not missed.
+            val latestLocation = runCatching {
+                client.postgrest["vehicle_locations"]
+                    .select {
+                        filter { eq("trip_id", tripId) }
+                        order(column = "captured_at", order = Order.DESCENDING)
+                        limit(1)
+                    }
+                    .decodeList<RemoteVehicleLocationDto>()
+                    .firstOrNull()
+            }.onFailure { android.util.Log.e("Streamer", "latest location lookup FAILED trip=$tripId", it) }
+                .getOrNull()
+
+            latestLocation?.let { row ->
+                writeToRoom(row, routeId, routePath, cumulativeMeters, stops)
+            }
+
             flow.collect { action ->
                 android.util.Log.d("Streamer", "LOCATION event: ${action.record}")
                 val row = action.decodeRecord<RemoteVehicleLocationDto>()
-                writeToRoom(row, routeId, stops)
+                writeToRoom(
+                    row = row,
+                    routeId = routeId,
+                    routePath = routePath,
+                    cumulativeMeters = cumulativeMeters,
+                    stops = stops,
+                )
                 android.util.Log.d("Streamer", "wrote location to Room: lat=${row.latitude} lng=${row.longitude}")
             }
         } catch (e: Throwable) {
@@ -239,7 +327,11 @@ class PassengerLocationStreamer @Inject constructor(
     }
 
     private suspend fun writeToRoom(
-        row: RemoteVehicleLocationDto, routeId: String, stops: List<PassengerStatusDeriver.ResolvedStop>,
+        row: RemoteVehicleLocationDto,
+        routeId: String,
+        routePath: List<GeoPoint>,
+        cumulativeMeters: DoubleArray,
+        stops: List<PassengerStatusDeriver.ResolvedStop>,
     ) {
         val capturedAtMillis = runCatching { Instant.parse(row.capturedAt).toEpochMilli() }
             .getOrDefault(System.currentTimeMillis())
@@ -248,10 +340,12 @@ class PassengerLocationStreamer @Inject constructor(
         val selection = currentSelection?.takeIf { it.routeId == routeId }
         val confirmed = isBoardingConfirmed(row.tripId, selection?.pickupStopId)
         val derived = deriver.deriveFromPoint(
-            GeoPoint(row.latitude, row.longitude),
-            stops,
-            selection?.pickupStopId,
-            confirmed,
+            busPoint = GeoPoint(row.latitude, row.longitude),
+            routePath = routePath,
+            cumulativeMeters = cumulativeMeters,
+            stops = stops,
+            pickupStopId = selection?.pickupStopId,
+            confirmed = confirmed,
         )
 
         val base = dao.getTripSnapshot(routeId)

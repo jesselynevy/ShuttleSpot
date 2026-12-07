@@ -4,6 +4,7 @@ package com.beg.shuttlespot.data.local
 
 // Dependencies used by this file.
 import androidx.room.Entity
+import androidx.room.Index
 import androidx.room.PrimaryKey
 
 /** Stores the route list locally so passengers can browse it without a network connection. */
@@ -88,11 +89,12 @@ data class CachedAnnouncementEntity(
 )
 
 /** Queues retryable changes made offline until they can be sent to the remote service. */
-@Entity(tableName = "outbox")
+@Entity(tableName = "outbox", indices = [Index(value = ["aggregateKey"])])
 // Defines the outbox entity type.
 data class OutboxEntity(
     @PrimaryKey val idempotencyKey: String,
     val operationType: String,
+    val aggregateKey: String? = null,
     val payloadVersion: Int = 1,
     val payload: String,
     val createdAtEpochMillis: Long,

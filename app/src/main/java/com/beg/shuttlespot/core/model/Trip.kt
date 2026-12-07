@@ -1,4 +1,6 @@
 package com.beg.shuttlespot.core.model
+import com.beg.shuttlespot.core.ui.components.MapMarker
+import com.beg.shuttlespot.core.ui.components.MarkerKind
 
 // Overview: Defines trip for the core model area of ShuttleSpot.
 
@@ -56,4 +58,39 @@ data class DriverTripSnapshot(
     val totalStops: Int,
     val waitingPassengerCount: Int
 )
+
+// defines the state of the current driver's live trip
+data class DriverRouteMapState(
+    val routeName: String = "",
+    val stops: List<Stop> = emptyList(),
+    val path: List<GeoPoint> = emptyList(),
+    val busLocation: LiveLocation? = null,
+    val isAtNextStop: Boolean = false,
+) {
+    val markers: List<MapMarker>
+        get() {
+            val stopMarkers = stops.mapNotNull { stop ->
+                val latitude = stop.latitude ?: return@mapNotNull null
+                val longitude = stop.longitude ?: return@mapNotNull null
+                MapMarker(
+                    id = stop.id,
+                    latitude = latitude,
+                    longitude = longitude,
+                    kind = MarkerKind.Stop,
+                    title = stop.name,
+                    schedule = stop.scheduledTime,
+                )
+            }
+            val busMarker = busLocation?.let { location ->
+                MapMarker(
+                    "driver-bus",
+                    location.latitude,
+                    location.longitude,
+                    MarkerKind.Bus,
+                    title = "Posisi bus"
+                )
+            }
+            return stopMarkers + listOfNotNull(busMarker)
+        }
+}
 

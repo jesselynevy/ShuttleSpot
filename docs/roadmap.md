@@ -4,7 +4,9 @@
 
 The approved [Flow ShuttleSpot](https://docs.google.com/document/d/17YCPWTSPf85NLzikkpIhXh7TjIyRhv21k0eYmK0YhJ4/edit?usp=sharing), summarized in `docs/source-of-truth.md`, is the authoritative passenger MVP flow. Passenger Supabase Auth and remote route-catalogue refresh are implemented; the live-trip portion of the journey still uses deterministic demo data.
 
-The Supabase/Room/Realtime/FCM content below is the **online-storage roadmap and proposal explanation**. Supabase Auth and route refresh are configured. Passenger preference and boarding mutations now have versioned Room outbox delivery, authenticated Postgres RPCs, bounded retry, idempotency, and pgTAP RLS coverage in the repository. The migrations and eight-route catalogue are deployed to `shuttlespot-dev`; remote schema lint passes. Running the pgTAP file remains a CI/environment checkpoint because the current machine has no Docker/Podman runner. Realtime trip delivery, FCM delivery, and the GPS publisher remain planned.
+The Supabase/Room/Realtime/FCM content below is the **online-storage roadmap and proposal explanation**. Supabase Auth and route refresh are configured. Passenger preference and boarding mutations have versioned Room outbox delivery, authenticated Postgres RPCs, bounded retry, idempotency, and pgTAP RLS coverage. Driver GPS now uses a bounded Room outbox, WorkManager retry, and an idempotent location RPC. Realtime trip delivery and FCM delivery remain planned for the roadmap milestone.
+
+Driver UI now shows a final-stop trip summary before the finish action and a dedicated trip-complete screen afterward. Route name, served-stop count, and route-geometry distance are derived from available data; duration, bus capacity, punctuality, and total boarded passengers still need reporting fields before they can be shown accurately.
 
 ## Proposal requirement
 

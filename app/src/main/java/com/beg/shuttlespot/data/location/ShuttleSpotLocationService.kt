@@ -13,7 +13,9 @@ import android.os.Looper
 import android.util.Log
 import androidx.core.app.NotificationCompat
 import com.beg.shuttlespot.R
+import com.beg.shuttlespot.core.model.LiveLocation
 import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.DriverLocationOutbox
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -35,6 +37,8 @@ import javax.inject.Inject
 class ShuttleSpotLocationService : Service() {
 
     @Inject lateinit var driverTripRepository: DriverTripRepository
+    @Inject lateinit var driverLocationStore: DriverLocationStore
+    @Inject lateinit var locationOutbox: DriverLocationOutbox
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val fusedClient by lazy { LocationServices.getFusedLocationProviderClient(this) }
@@ -45,8 +49,11 @@ class ShuttleSpotLocationService : Service() {
         override fun onLocationResult(result: LocationResult) {
             val tripId = currentTripId ?: return
             val loc = result.lastLocation ?: return
+            driverLocationStore.update(
+                LiveLocation(loc.latitude, loc.longitude, loc.time),
+            )
             scope.launch {
-                driverTripRepository.publishLocation(
+                locationOutbox.enqueue(
                     tripId = tripId,
                     latitude = loc.latitude,
                     longitude = loc.longitude,

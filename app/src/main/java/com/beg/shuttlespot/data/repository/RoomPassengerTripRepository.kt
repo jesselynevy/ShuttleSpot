@@ -8,6 +8,7 @@ import com.beg.shuttlespot.core.model.ActiveTripSnapshot
 import com.beg.shuttlespot.core.model.BoardingIntent
 import com.beg.shuttlespot.core.model.BoardingIntentStatus
 import com.beg.shuttlespot.core.model.EtaEstimate
+import com.beg.shuttlespot.core.model.GeoPoint
 import com.beg.shuttlespot.core.model.LiveLocation
 import com.beg.shuttlespot.core.model.TripStatus
 import com.beg.shuttlespot.data.local.CachedBoardingIntentEntity
@@ -101,20 +102,43 @@ class RoomPassengerTripRepository @Inject constructor(
     // Handles the ensure demo snapshot responsibility.
     private suspend fun ensureDemoSnapshot(routeId: String) {
         if (!BuildConfig.USE_DEMO_DATA) return
-        if (routeId != DEMO_ROUTE_ID || dao.observeTripSnapshot(routeId).first() != null) return
+        if (dao.observeTripSnapshot(routeId).first() != null) return
+
+        val stops = dao.observeStops(routeId).first().sortedBy { it.sequence }
+        val routeStops = stops.mapNotNull { stop ->
+            val latitude = stop.latitude ?: return@mapNotNull null
+            val longitude = stop.longitude ?: return@mapNotNull null
+            stop to GeoPoint(latitude, longitude)
+        }
+        if (routeStops.size < 2) return
+
+        val cachedPath = dao.observeRoutePoints(routeId).first()
+            .sortedBy { it.sequence }
+            .map { GeoPoint(it.latitude, it.longitude) }
+        val routePath = cachedPath.takeIf { it.size >= 2 }
+            ?: routeStops.map { it.second }
+        if (routePath.size < 2) return
+
+        val cumulativeMeters = RoutePaths.cumulativeMeters(routePath)
+        val previousStop = routeStops[0]
+        val nextStop = routeStops[1]
+        val previousProgress = RoutePaths.progressNear(routePath, cumulativeMeters, previousStop.second)
+        val nextProgress = RoutePaths.progressNear(routePath, cumulativeMeters, nextStop.second)
+        val tripProgress = ((previousProgress + nextProgress) / 2f).coerceIn(0f, 1f)
+        val location = RoutePaths.pointAt(routePath, cumulativeMeters, tripProgress)
         val now = System.currentTimeMillis()
         dao.upsertTripSnapshot(
             TripSnapshotEntity(
-                tripId = DEMO_TRIP_ID,
+                tripId = demoTripId(routeId),
                 routeId = routeId,
-                vehicleLabel = "D 8801 VBN",
+                vehicleLabel = "Demo shuttle",
                 status = TripStatus.EN_ROUTE.name,
-                progress = 0.15f,
-                previousStopName = "Halte Pasar Modern BSD",
-                nextStopName = "Halte Seberang Telkom",
+                progress = 0.5f,
+                previousStopName = previousStop.first.name,
+                nextStopName = nextStop.first.name,
                 etaMinutes = 3,
-                latitude = -6.294,
-                longitude = 106.675,
+                latitude = location.latitude,
+                longitude = location.longitude,
                 capturedAtEpochMillis = now,
                 updatedAtEpochMillis = now,
             )
@@ -141,8 +165,8 @@ class RoomPassengerTripRepository @Inject constructor(
     )
 
     private companion object {
-        const val DEMO_ROUTE_ID = "bsd_umn"
-        const val DEMO_TRIP_ID = "trip-bsd-1"
         const val STALE_AFTER_MILLIS = 60_000L
     }
+
+    private fun demoTripId(routeId: String) = "demo-trip-$routeId"
 }

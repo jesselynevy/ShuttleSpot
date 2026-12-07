@@ -6,7 +6,7 @@ package com.beg.shuttlespot.feature.shell
 import androidx.compose.runtime.Composable
 import androidx.navigation.NavController
 import com.beg.shuttlespot.core.model.UserRole
-import com.beg.shuttlespot.feature.driver.trip.DriverHomeScreen
+import com.beg.shuttlespot.feature.driver.home.DriverHomeScreen
 import com.beg.shuttlespot.feature.passenger.home.PassengerHomeScreen
 import com.beg.shuttlespot.navigation.DriverFlowRoute
 import com.beg.shuttlespot.navigation.MainRoute

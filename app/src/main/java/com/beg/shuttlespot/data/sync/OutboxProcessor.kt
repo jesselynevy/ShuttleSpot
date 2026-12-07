@@ -50,6 +50,7 @@ class OutboxProcessor @Inject constructor(
 ) {
     /** Returns false when a mutation remains retryable. Processing stops in order. */
     suspend fun processAll(): Boolean {
+        dao.deleteExpiredLocationOutbox(System.currentTimeMillis() - LOCATION_MAX_AGE_MILLIS)
         for (operation in dao.observeOutbox().first()) {
             when (
                 val action = decideOutboxAction(
@@ -78,3 +79,4 @@ class OutboxProcessor @Inject constructor(
 }
 
 private const val MAX_OUTBOX_ATTEMPTS = 5
+private const val LOCATION_MAX_AGE_MILLIS = 10 * 60 * 1000L

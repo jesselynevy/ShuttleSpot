@@ -38,10 +38,20 @@ data class CancelBoardingIntentMutation(
     val stopId: String,
 )
 
+data class PublishVehicleLocationMutation(
+    val tripId: String,
+    val latitude: Double,
+    val longitude: Double,
+    val accuracyMeters: Float?,
+    val capturedAtEpochMillis: Long,
+    val idempotencyKey: String,
+)
+
 interface PassengerMutationRemote {
     suspend fun savePreference(mutation: SavePassengerPreferenceMutation)
     suspend fun submitBoardingIntent(mutation: SubmitBoardingIntentMutation)
     suspend fun cancelBoardingIntent(mutation: CancelBoardingIntentMutation)
+    suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation)
 }
 
 @Singleton
@@ -85,6 +95,18 @@ class SupabaseOutboxRemoteDataSource @Inject constructor(
                             stopId = payload.requiredString("stopId"),
                         ),
                     )
+
+                OutboxOperation.PUBLISH_VEHICLE_LOCATION ->
+                    remote.publishVehicleLocation(
+                        PublishVehicleLocationMutation(
+                            tripId = payload.requiredString("tripId"),
+                            latitude = payload.requiredDouble("latitude"),
+                            longitude = payload.requiredDouble("longitude"),
+                            accuracyMeters = payload.optionalFloat("accuracyMeters"),
+                            capturedAtEpochMillis = payload.requiredLong("capturedAtEpochMillis"),
+                            idempotencyKey = operation.idempotencyKey,
+                        ),
+                    )
             }
             MutationDeliveryResult.Delivered
         } catch (_: SerializationException) {
@@ -115,6 +137,17 @@ class SupabaseOutboxRemoteDataSource @Inject constructor(
     private fun JsonObject.requiredString(name: String): String =
         get(name)?.jsonPrimitive?.contentOrNull?.takeIf(String::isNotBlank)
             ?: throw SerializationException("Missing $name")
+
+    private fun JsonObject.requiredDouble(name: String): Double =
+        get(name)?.jsonPrimitive?.contentOrNull?.toDoubleOrNull()
+            ?: throw SerializationException("Missing or invalid $name")
+
+    private fun JsonObject.requiredLong(name: String): Long =
+        get(name)?.jsonPrimitive?.contentOrNull?.toLongOrNull()
+            ?: throw SerializationException("Missing or invalid $name")
+
+    private fun JsonObject.optionalFloat(name: String): Float? =
+        get(name)?.jsonPrimitive?.contentOrNull?.toFloatOrNull()
 
     private companion object {
         const val SUPPORTED_PAYLOAD_VERSION = 1
@@ -154,6 +187,20 @@ class SupabasePassengerMutationRemote @Inject constructor(
             parameters = buildJsonObject {
                 put("p_trip_id", mutation.tripId)
                 put("p_stop_id", mutation.stopId)
+            },
+        )
+    }
+
+    override suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation) {
+        clientProvider.get().postgrest.rpc(
+            function = "publish_vehicle_location",
+            parameters = buildJsonObject {
+                put("p_trip_id", mutation.tripId)
+                put("p_latitude", mutation.latitude)
+                put("p_longitude", mutation.longitude)
+                put("p_accuracy_meters", mutation.accuracyMeters)
+                put("p_captured_at", java.time.Instant.ofEpochMilli(mutation.capturedAtEpochMillis).toString())
+                put("p_idempotency_key", mutation.idempotencyKey)
             },
         )
     }

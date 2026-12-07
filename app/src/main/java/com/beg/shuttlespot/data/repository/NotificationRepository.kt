@@ -30,7 +30,13 @@ interface NotificationRepository {
     suspend fun clear(profileId: String)
     suspend fun updateRouteTopicSubscription(oldRouteId: String?, newRouteId: String)
     suspend fun syncTokenWithActiveSession(fcmToken: String? = null, profileIdOverride: String? = null)
-    suspend fun notifyRouteAnnouncement(routeId: String, title: String, body: String)
+    suspend fun notifyRouteAnnouncement(
+        id: String? = null,
+        routeId: String,
+        title: String,
+        body: String,
+        showStatusBarNotification: Boolean = true,
+    )
 
     /** Whether the passenger wants announcement push notifications (Profile setting). */
     val announcementsEnabled: StateFlow<Boolean> get() = MutableStateFlow(true)
@@ -135,7 +141,13 @@ class RoomNotificationRepository @Inject constructor(
         }
     }
 
-    override suspend fun notifyRouteAnnouncement(routeId: String, title: String, body: String) {
+    override suspend fun notifyRouteAnnouncement(
+        id: String?,
+        routeId: String,
+        title: String,
+        body: String,
+        showStatusBarNotification: Boolean,
+    ) {
         if (!_announcementsEnabled.value) return
         runCatching {
             val session = dao.observeSession().firstOrNull()
@@ -144,12 +156,21 @@ class RoomNotificationRepository @Inject constructor(
                 Log.w("NotificationRepo", "No signed-in user; skipping announcement notification")
                 return@runCatching
             }
-            val targetRouteUuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
 
+            val notificationId = id ?: UUID.randomUUID().toString()
+
+            // Check if this notification has already been created for this profile to prevent duplicates
+            val existing = dao.getNotificationById(profileId, notificationId)
+            if (existing != null) {
+                Log.d("NotificationRepo", "Notification $notificationId already processed for $profileId")
+                return@runCatching
+            }
+
+            val targetRouteUuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
             val primarySelection = dao.observeSelection(profileId).firstOrNull()
             val userRouteUuid = SupabaseUuidMapper.toRemoteRouteUuid(primarySelection?.routeId)
 
-            val isDriver = session?.role.equals(UserRole.DRIVER.name, ignoreCase = true)
+            val isDriver = session.role.equals(UserRole.DRIVER.name, ignoreCase = true)
 
             // Send notification if target route matches passenger's selected route, or is a global announcement.
             // Authors (drivers) do not receive self-push notifications.
@@ -157,16 +178,18 @@ class RoomNotificationRepository @Inject constructor(
                 val routeName = SupabaseUuidMapper.getRouteName(routeId)
                 val notificationTitle = "Pengumuman $routeName: $title"
 
-                // 1. Show Android Status Bar Push Notification
-                NotificationBuilder(context).showNotification(
-                    title = notificationTitle,
-                    body = body,
-                    target = NotificationTarget.ANNOUNCEMENT,
-                )
+                // 1. Show Android Status Bar Push Notification if requested
+                if (showStatusBarNotification) {
+                    NotificationBuilder(context).showNotification(
+                        title = notificationTitle,
+                        body = body,
+                        target = NotificationTarget.ANNOUNCEMENT,
+                    )
+                }
 
-                // 2. Persist to local Room DB for NotificationsTab
+                // 2. Persist to local Room DB for NotificationsTab using the EXACT announcement ID
                 val entity = CachedNotificationEntity(
-                    id = UUID.randomUUID().toString(),
+                    id = notificationId,
                     profileId = profileId,
                     title = notificationTitle,
                     body = body,
@@ -175,7 +198,7 @@ class RoomNotificationRepository @Inject constructor(
                     isRead = false,
                 )
                 dao.upsertNotifications(listOf(entity))
-                Log.d("NotificationRepo", "Notified and persisted announcement push for route $routeId")
+                Log.d("NotificationRepo", "Notified and persisted announcement push $notificationId for route $routeId")
             }
         }.onFailure {
             Log.e("NotificationRepo", "Failed to notify route announcement", it)

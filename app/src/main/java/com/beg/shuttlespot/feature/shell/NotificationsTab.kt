@@ -29,6 +29,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.core.model.AppNotification
+import com.beg.shuttlespot.core.model.NotificationTarget
 // Dependencies used by this file.
 import com.beg.shuttlespot.core.ui.components.EmptyState
 import com.beg.shuttlespot.feature.passenger.notification.NotificationsViewModel
@@ -36,7 +37,10 @@ import com.beg.shuttlespot.feature.passenger.notification.NotificationsViewModel
 /** Personal/activity notifications are persisted separately from operational announcements. */
 @Composable
 // Renders the notifications tab UI section.
-fun NotificationsTab(viewModel: NotificationsViewModel = hiltViewModel()) {
+fun NotificationsTab(
+    onOpenTarget: (NotificationTarget) -> Unit = {},
+    viewModel: NotificationsViewModel = hiltViewModel(),
+) {
     val state by viewModel.state.collectAsState()
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -51,7 +55,10 @@ fun NotificationsTab(viewModel: NotificationsViewModel = hiltViewModel()) {
             // Displays the scrollable content for this section.
             LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(state.items, key = { it.id }) { notification ->
-                    NotificationRow(notification, onClick = { viewModel.markRead(notification.id) })
+                    NotificationRow(notification, onClick = {
+                        viewModel.markRead(notification.id)
+                        onOpenTarget(notification.target)
+                    })
                 }
             }
         }

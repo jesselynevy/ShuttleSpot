@@ -41,6 +41,16 @@ import io.github.jan.supabase.auth.handleDeeplinks
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
+import com.beg.shuttlespot.core.model.NotificationTarget
+import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.core.notifications.NotificationBuilder
+import com.beg.shuttlespot.feature.auth.SessionUiState
+import com.beg.shuttlespot.feature.auth.SessionViewModel
+import com.beg.shuttlespot.navigation.PassengerFlowRoute
 import javax.inject.Inject
 import javax.inject.Provider
 
@@ -48,6 +58,9 @@ import javax.inject.Provider
 class MainActivity : ComponentActivity() {
     @Inject
     lateinit var supabaseClientProvider: Provider<SupabaseClient>
+
+    // Screen to open after the user taps a notification; cleared once handled.
+    private val notificationOpens = MutableStateFlow<NotificationOpen?>(null)
 
     private val authDeepLinks = MutableSharedFlow<Intent>(
         replay = 1,
@@ -57,10 +70,15 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         handleAuthDeepLink(intent)
+        if (savedInstanceState == null) handleNotificationIntent(intent)
         MapLibre.getInstance(applicationContext)
         enableEdgeToEdge()
         setContent {
-            ShuttleSpotApp(authDeepLinks = authDeepLinks)
+            ShuttleSpotApp(
+                authDeepLinks = authDeepLinks,
+                notificationOpens = notificationOpens,
+                onNotificationHandled = { notificationOpens.value = null },
+            )
         }
     }
 
@@ -68,6 +86,18 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         handleAuthDeepLink(intent)
+        handleNotificationIntent(intent)
+    }
+
+    private fun handleNotificationIntent(intent: Intent?) {
+        val name = intent?.getStringExtra(NotificationBuilder.EXTRA_TARGET) ?: return
+        val target = runCatching { NotificationTarget.valueOf(name) }.getOrNull() ?: return
+        val announcementId = intent.getStringExtra(NotificationBuilder.EXTRA_ANNOUNCEMENT_ID)
+        // Remove the extras so the same tap is not handled again.
+        intent.removeExtra(NotificationBuilder.EXTRA_TARGET)
+        intent.removeExtra(NotificationBuilder.EXTRA_ANNOUNCEMENT_ID)
+        if (target == NotificationTarget.NONE) return
+        notificationOpens.value = NotificationOpen(target, announcementId)
     }
 
     private fun handleAuthDeepLink(intent: Intent?) {
@@ -86,7 +116,10 @@ class MainActivity : ComponentActivity() {
 // Renders the shuttle spot app UI section.
 private fun ShuttleSpotApp(
     authDeepLinks: Flow<Intent> = emptyFlow(),
-    themeViewModel: ThemeViewModel = hiltViewModel()
+    notificationOpens: StateFlow<NotificationOpen?> = MutableStateFlow(null),
+    onNotificationHandled: () -> Unit = {},
+    themeViewModel: ThemeViewModel = hiltViewModel(),
+    sessionViewModel: SessionViewModel = hiltViewModel(),
 ) {
     val isDarkModeOverride by themeViewModel.isDarkMode.collectAsStateWithLifecycle()
     val darkTheme = isDarkModeOverride ?: isSystemInDarkTheme()
@@ -113,9 +146,37 @@ private fun ShuttleSpotApp(
                     navController.handleDeepLink(deepLinkIntent)
                 }
             }
+
+            LaunchedEffect(navController, notificationOpens) {
+                notificationOpens.filterNotNull().collect { open ->
+                    // Wait until the user is signed in and inside the app, not on the sign-in screens.
+                    navController.currentBackStackEntryFlow.first { entry ->
+                        val route = entry.destination.route.orEmpty()
+                        route == MainRoute.SHELL || route.startsWith("passenger/")
+                    }
+                    val ready = sessionViewModel.state.first { it is SessionUiState.Ready } as SessionUiState.Ready
+                    onNotificationHandled()
+                    // Tracker and announcement screens are passenger-only.
+                    if (ready.session?.role != UserRole.PASSENGER) return@collect
+                    val route = when (open.target) {
+                        NotificationTarget.LIVE_TRIP -> PassengerFlowRoute.LIVE_TRIP
+                        NotificationTarget.ANNOUNCEMENT -> open.announcementId
+                            ?.let { PassengerFlowRoute.announcementDetail(it) }
+                            ?: PassengerFlowRoute.ANNOUNCEMENTS
+                        NotificationTarget.NONE -> return@collect
+                    }
+                    navController.navigate(route) { launchSingleTop = true }
+                }
+            }
         }
     }
 }
+
+/** Screen to open for a tapped notification. */
+data class NotificationOpen(
+    val target: NotificationTarget,
+    val announcementId: String?,
+)
 
 @Preview(showBackground = true)
 @Composable

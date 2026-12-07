@@ -14,6 +14,9 @@ import com.beg.shuttlespot.data.remote.notifications.RemoteNotificationSubscript
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.tasks.await
@@ -28,6 +31,12 @@ interface NotificationRepository {
     suspend fun updateRouteTopicSubscription(oldRouteId: String?, newRouteId: String)
     suspend fun syncTokenWithActiveSession(fcmToken: String? = null, profileIdOverride: String? = null)
     suspend fun notifyRouteAnnouncement(routeId: String, title: String, body: String)
+
+    /** Whether the passenger wants announcement push notifications (Profile setting). */
+    val announcementsEnabled: StateFlow<Boolean> get() = MutableStateFlow(true)
+
+    /** Turns announcement pushes on or off: updates FCM topics and the Supabase subscription. */
+    suspend fun setAnnouncementsEnabled(enabled: Boolean) {}
 }
 
 @Singleton
@@ -36,6 +45,34 @@ class RoomNotificationRepository @Inject constructor(
     private val dao: ShuttleSpotDao,
     private val remoteDataSource: NotificationRemoteDataSource,
 ) : NotificationRepository {
+
+    private val prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+    private val _announcementsEnabled = MutableStateFlow(prefs.getBoolean(KEY_ANNOUNCEMENTS_ENABLED, true))
+    override val announcementsEnabled: StateFlow<Boolean> = _announcementsEnabled.asStateFlow()
+
+    override suspend fun setAnnouncementsEnabled(enabled: Boolean) {
+        _announcementsEnabled.value = enabled
+        prefs.edit().putBoolean(KEY_ANNOUNCEMENTS_ENABLED, enabled).apply()
+        val profileId = dao.observeSession().firstOrNull()?.profileId
+        val routeId = profileId?.let { dao.observeSelection(it).firstOrNull()?.routeId }
+        applyTopicSubscriptions(routeId)
+        syncTokenWithActiveSession()
+    }
+
+    /** Subscribes to (or leaves) the route topic and the general announcements topic. */
+    private suspend fun applyTopicSubscriptions(routeId: String?) {
+        runCatching {
+            val fcm = FirebaseMessaging.getInstance()
+            val routeUuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId) ?: routeId
+            val topics = listOfNotNull(GENERAL_TOPIC, routeUuid?.takeIf { it.isNotBlank() }?.let { "route_$it" })
+            topics.forEach { topic ->
+                if (_announcementsEnabled.value) fcm.subscribeToTopic(topic).await()
+                else fcm.unsubscribeFromTopic(topic).await()
+            }
+        }.onFailure {
+            Log.e("NotificationRepo", "Failed to update topic subscriptions", it)
+        }
+    }
 
     override fun observeNotifications(profileId: String): Flow<List<AppNotification>> =
         dao.observeNotifications(profileId).map { cached ->
@@ -57,9 +94,10 @@ class RoomNotificationRepository @Inject constructor(
                 fcm.unsubscribeFromTopic(oldTopic).await()
                 Log.d("NotificationRepo", "Unsubscribed from topic: $oldTopic")
             }
-            if (!newUuid.isNullOrBlank()) {
+            if (!newUuid.isNullOrBlank() && _announcementsEnabled.value) {
                 val newTopic = "route_$newUuid"
                 fcm.subscribeToTopic(newTopic).await()
+                fcm.subscribeToTopic(GENERAL_TOPIC).await()
                 Log.d("NotificationRepo", "Subscribed to topic: $newTopic")
             }
         }.onFailure {
@@ -79,6 +117,8 @@ class RoomNotificationRepository @Inject constructor(
             }
 
             val primarySelection = dao.observeSelection(profileId).firstOrNull()
+            // Re-apply topics on every sync so a fresh install or new sign-in is subscribed again.
+            if (primarySelection != null) applyTopicSubscriptions(primarySelection.routeId)
             val rawRouteId = primarySelection?.routeId ?: "10000000-0000-0000-0000-000000000001"
             val routeId = SupabaseUuidMapper.toRemoteRouteUuid(rawRouteId) ?: rawRouteId
 
@@ -86,7 +126,7 @@ class RoomNotificationRepository @Inject constructor(
                 profileId = profileId,
                 routeId = routeId,
                 fcmToken = token,
-                preferences = "all",
+                preferences = if (_announcementsEnabled.value) "all" else "none",
             )
             remoteDataSource.upsertNotificationSubscription(subscriptionDto)
             Log.d("NotificationRepo", "Synced FCM token and route subscription to Supabase for $profileId: $token")
@@ -96,9 +136,14 @@ class RoomNotificationRepository @Inject constructor(
     }
 
     override suspend fun notifyRouteAnnouncement(routeId: String, title: String, body: String) {
+        if (!_announcementsEnabled.value) return
         runCatching {
             val session = dao.observeSession().firstOrNull()
-            val profileId = session?.profileId ?: "default_user"
+            val profileId = session?.profileId
+            if (profileId.isNullOrBlank()) {
+                Log.w("NotificationRepo", "No signed-in user; skipping announcement notification")
+                return@runCatching
+            }
             val targetRouteUuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
 
             val primarySelection = dao.observeSelection(profileId).firstOrNull()
@@ -134,6 +179,13 @@ class RoomNotificationRepository @Inject constructor(
         }.onFailure {
             Log.e("NotificationRepo", "Failed to notify route announcement", it)
         }
+    }
+
+    private companion object {
+        const val PREFS_NAME = "shuttlespot_prefs"
+        const val KEY_ANNOUNCEMENTS_ENABLED = "announcement_push_enabled"
+        /** Topic used by the send-announcement-push function for announcements without a route. */
+        const val GENERAL_TOPIC = "announcements_all"
     }
 
     private fun CachedNotificationEntity.toDomain() = AppNotification(

@@ -11,6 +11,7 @@ import androidx.compose.material.icons.automirrored.outlined.ExitToApp
 import androidx.compose.material.icons.outlined.DarkMode
 // Dependencies used by this file.
 import androidx.compose.material.icons.outlined.DirectionsBus
+import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Person
 import androidx.compose.material.icons.outlined.Route
 import androidx.compose.runtime.Composable
@@ -32,6 +33,7 @@ import com.beg.shuttlespot.core.ui.components.SimpleScreenColumn
 import com.beg.shuttlespot.feature.passenger.home.PassengerHomeUiState
 import com.beg.shuttlespot.feature.passenger.home.PassengerHomeViewModel
 import com.beg.shuttlespot.feature.passenger.home.PassengerTripStatus
+import com.beg.shuttlespot.feature.passenger.notification.NotificationSettingsViewModel
 import com.beg.shuttlespot.feature.theme.ThemeViewModel
 
 /** Tab Profil (plan.md layar 18). Sign-out menghapus session; shell lalu mengembalikan pengguna ke auth. */
@@ -41,7 +43,8 @@ fun ProfileTab(
     role: UserRole,
     viewModel: SessionViewModel = hiltViewModel(),
     themeViewModel: ThemeViewModel = hiltViewModel(),
-    routeViewModel: PassengerHomeViewModel = hiltViewModel()
+    routeViewModel: PassengerHomeViewModel = hiltViewModel(),
+    notificationSettings: NotificationSettingsViewModel = hiltViewModel(),
 ) {
     val state by viewModel.state.collectAsState()
     val routeState by routeViewModel.state.collectAsState(initial = PassengerHomeUiState(PassengerTripStatus.NO_ACTIVE_BUS))
@@ -49,6 +52,7 @@ fun ProfileTab(
 
     val isDarkModeOverride by themeViewModel.isDarkMode.collectAsState()
     val isDarkMode = isDarkModeOverride ?: isSystemInDarkTheme()
+    val announcementsEnabled by notificationSettings.announcementsEnabled.collectAsState()
 
     SimpleScreenColumn("Profil") {
         AvatarHeader(
@@ -91,8 +95,19 @@ fun ProfileTab(
                 actionType = ProfileDataBlockActionType.Switch,
                 switchChecked = isDarkMode,
                 onSwitchChange = { enabled -> themeViewModel.setDarkMode(enabled) },
-                showDivider = true
+                showDivider = role == UserRole.PASSENGER
             )
+            if (role == UserRole.PASSENGER) {
+                ProfileDataBlock(
+                    icon = Icons.Outlined.Notifications,
+                    informationTitle = "Notifikasi Pengumuman",
+                    informationData = if (announcementsEnabled) "Aktif untuk rute kamu" else "Nonaktif",
+                    actionType = ProfileDataBlockActionType.Switch,
+                    switchChecked = announcementsEnabled,
+                    onSwitchChange = { enabled -> notificationSettings.setAnnouncementsEnabled(enabled) },
+                    showDivider = false
+                )
+            }
         }
 
         Spacer(modifier = Modifier.height(16.dp))

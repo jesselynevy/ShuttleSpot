@@ -102,6 +102,9 @@ interface ShuttleSpotDao {
     @Query("SELECT * FROM cached_notifications WHERE profileId = :profileId ORDER BY createdAtEpochMillis DESC")
     fun observeNotifications(profileId: String): Flow<List<CachedNotificationEntity>>
 
+    @Query("SELECT * FROM cached_notifications WHERE profileId = :profileId AND id = :id LIMIT 1")
+    suspend fun getNotificationById(profileId: String, id: String): CachedNotificationEntity?
+
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun upsertNotifications(items: List<CachedNotificationEntity>)
 

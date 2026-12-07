@@ -151,8 +151,9 @@ class RoomNotificationRepository @Inject constructor(
 
             val isDriver = session?.role.equals(UserRole.DRIVER.name, ignoreCase = true)
 
-            // Send notification if target route matches user's route, or is a global announcement, or caller is driver
-            if (targetRouteUuid == null || targetRouteUuid == userRouteUuid || isDriver) {
+            // Send notification if target route matches passenger's selected route, or is a global announcement.
+            // Authors (drivers) do not receive self-push notifications.
+            if ((targetRouteUuid == null || targetRouteUuid == userRouteUuid) && !isDriver) {
                 val routeName = SupabaseUuidMapper.getRouteName(routeId)
                 val notificationTitle = "Pengumuman $routeName: $title"
 

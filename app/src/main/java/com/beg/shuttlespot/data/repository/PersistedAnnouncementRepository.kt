@@ -12,6 +12,7 @@ import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSourc
 import com.beg.shuttlespot.data.remote.notifications.RemoteAnnouncementDto
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -89,10 +90,12 @@ class PersistedAnnouncementRepository @Inject constructor(
         }
     }
 
-    /** Copies the server's announcements for this route (and general ones) into Room. */
+    /** Copies the server's announcements for this route (and general ones) into Room and notifies passengers. */
     private suspend fun refreshFromRemote(selectedRouteId: String) {
         if (!SupabaseConfig.isConfigured) return
         runCatching {
+            val session = dao.observeSession().firstOrNull()
+            val profileId = session?.profileId
             val selectedUuid = SupabaseUuidMapper.toRemoteRouteUuid(selectedRouteId)
             val remote = remoteDataSource.fetchAnnouncementsForRoute(selectedRouteId)
             val entities = remote.mapNotNull { dto ->
@@ -100,6 +103,19 @@ class PersistedAnnouncementRepository @Inject constructor(
                 val publishedAt = (dto.publishedAt ?: dto.createdAt)
                     ?.let { parseTimestamp(it) }
                     ?: System.currentTimeMillis()
+
+                // If passenger hasn't received a push notification for this remote announcement yet, notify them now.
+                if (!profileId.isNullOrBlank() && session.role.equals("PASSENGER", ignoreCase = true)) {
+                    val existingNotification = dao.getNotificationById(profileId, id)
+                    if (existingNotification == null) {
+                        notificationRepository.notifyRouteAnnouncement(
+                            routeId = dto.routeId ?: selectedRouteId,
+                            title = dto.title,
+                            body = dto.body,
+                        )
+                    }
+                }
+
                 CachedAnnouncementEntity(
                     id = id,
                     title = dto.title,

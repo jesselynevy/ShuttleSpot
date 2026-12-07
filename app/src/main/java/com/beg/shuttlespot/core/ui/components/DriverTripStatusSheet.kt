@@ -50,7 +50,10 @@ fun DriverTripStatusSheet(
     onFinishTrip: () -> Unit,
     routeName: String = trip.routeId,
     routeDistance: String = "Belum tersedia",
-    confirmedPassengerCount: Int = trip.waitingPassengerCount,
+    waitingPassengerCount: Int = trip.waitingPassengerCount,
+    boardedPassengerCount: Int = 0,
+    currentStopBoardedCount: Int = 0,
+    maxCapacity: Int = 50,
     modifier: Modifier = Modifier,
 ) {
     val finalStopReached = trip.currentStopSequence >= trip.totalStops
@@ -78,6 +81,8 @@ fun DriverTripStatusSheet(
                             stopsServed = (trip.currentStopSequence + 1).coerceAtMost(trip.totalStops),
                             totalStops = trip.totalStops,
                             routeDistance = routeDistance,
+                            boardedPassengerCount = boardedPassengerCount,
+                            maxCapacity = maxCapacity,
                         )
                         AppButton(
                             modifier = Modifier.fillMaxWidth(),
@@ -90,9 +95,12 @@ fun DriverTripStatusSheet(
                         NextStopCard(
                             stopName = stopName ?: "Halte berikutnya",
                             isAtNextStop = isAtNextStop,
+                            waitingPassengerCount = waitingPassengerCount,
+                            currentBusCapacity = boardedPassengerCount,
+                            maxBusCapacity = maxCapacity,
                         )
                         if (isAtNextStop) {
-                            BoardedPassengerCountCard(passengerCount = confirmedPassengerCount)
+                            BoardedPassengerCountCard(passengerCount = currentStopBoardedCount)
                             AppButton(
                                 modifier = Modifier.fillMaxWidth(),
                                 text = "Berangkat ke halte berikutnya",
@@ -125,12 +133,14 @@ private fun FinalTripSummary(
     stopsServed: Int,
     totalStops: Int,
     routeDistance: String,
+    boardedPassengerCount: Int = 0,
+    maxCapacity: Int = 50,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         NextStopCard(stopName = stopName, isAtNextStop = true, showMetrics = false)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DriverMetric("Durasi trip", "—", Modifier.weight(1f))
-            DriverMetric("Kapasitas bus", "—/50", Modifier.weight(1f))
+            DriverMetric("Kapasitas bus", "$boardedPassengerCount/$maxCapacity", Modifier.weight(1f))
             DriverMetric("Ketepatan waktu", "—", Modifier.weight(1f))
         }
         Text("Ringkasan trip ini", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -175,6 +185,9 @@ private fun NextStopCard(
     stopName: String,
     isAtNextStop: Boolean,
     showMetrics: Boolean = true,
+    waitingPassengerCount: Int = 0,
+    currentBusCapacity: Int = 0,
+    maxBusCapacity: Int = 50,
 ) {
     Column(
         modifier = Modifier.fillMaxWidth(),
@@ -238,8 +251,8 @@ private fun NextStopCard(
 
         if (showMetrics) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                DriverMetric("Penumpang menunggu", "0", Modifier.weight(1f))
-                DriverMetric("Kapasitas bus", "0/50", Modifier.weight(1f))
+                DriverMetric("Penumpang menunggu", "$waitingPassengerCount", Modifier.weight(1f))
+                DriverMetric("Kapasitas bus", "$currentBusCapacity/$maxBusCapacity", Modifier.weight(1f))
             }
         }
     }

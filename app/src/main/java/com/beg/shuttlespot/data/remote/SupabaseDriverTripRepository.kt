@@ -53,13 +53,15 @@ internal data class RemoteStopDemandDto(
     @SerialName("stop_id") val stopId: String,
     @SerialName("stop_sequence") val stopSequence: Int,
     @SerialName("stop_name") val stopName: String,
-    @SerialName("boarded_passenger_count") val boardedPassengerCount: Long,
+    @SerialName("waiting_passenger_count") val waitingPassengerCount: Long = 0,
+    @SerialName("boarded_passenger_count") val boardedPassengerCount: Long = 0,
 )
 
 internal fun RemoteStopDemandDto.toDomain() = StopPassengerDemand(
     stopId = stopId,
     stopSequence = stopSequence,
     stopName = stopName,
+    waitingPassengerCount = waitingPassengerCount.toInt(),
     boardedPassengerCount = boardedPassengerCount.toInt(),
 )
 

@@ -65,8 +65,12 @@ class OutboxProcessor @Inject constructor(
                     dao.deleteOutbox(operation.idempotencyKey)
                 }
 
-                is OutboxAction.FailPermanently ->
+                is OutboxAction.FailPermanently -> {
+                    if (operation.operationType == OutboxOperation.SUBMIT_BOARDING_INTENT.name) {
+                        dao.markBoardingIntentFailed(operation.idempotencyKey)
+                    }
                     dao.markOutboxFailed(operation.idempotencyKey, action.reason)
+                }
 
                 is OutboxAction.Retry -> {
                     dao.recordOutboxRetry(operation.idempotencyKey, action.reason)

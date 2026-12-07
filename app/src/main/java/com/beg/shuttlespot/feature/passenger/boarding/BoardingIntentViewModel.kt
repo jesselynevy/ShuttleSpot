@@ -44,7 +44,6 @@ class BoardingIntentViewModel @Inject constructor(
 ) : ViewModel() {
     private val submitting = MutableStateFlow(false)
     private val error = MutableStateFlow<String?>(null)
-    private val idempotencyKey = UUID.randomUUID().toString()
 
     private val selectionState = routeRepository.observePrimarySelection()
         .flatMapLatest { selection ->
@@ -88,12 +87,13 @@ class BoardingIntentViewModel @Inject constructor(
         val tripId = state.value.tripId ?: return
         val pickupStopId = state.value.pickupStopId ?: return
         if (state.value.intent?.status in setOf(BoardingIntentStatus.CONFIRMED, BoardingIntentStatus.PENDING_SYNC) || submitting.value) return
+        val freshIdempotencyKey = UUID.randomUUID().toString()
         // Performs this state update asynchronously in the ViewModel scope.
         viewModelScope.launch {
             submitting.value = true
             error.value = null
             runCatching {
-                repository.submitBoardingIntent(tripId, pickupStopId, idempotencyKey)
+                repository.submitBoardingIntent(tripId, pickupStopId, freshIdempotencyKey)
             }.onFailure { error.value = "Konfirmasi belum dapat disimpan. Coba lagi." }
             submitting.value = false
         }

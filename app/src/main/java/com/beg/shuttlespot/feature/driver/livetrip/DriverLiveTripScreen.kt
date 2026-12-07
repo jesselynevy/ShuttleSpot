@@ -44,6 +44,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.GeoPoint
+import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.ui.components.DriverTripStatusSheet
 import com.beg.shuttlespot.core.ui.components.NoticeBar
@@ -95,7 +96,7 @@ private fun DriverLiveTripContent(
     onFinishTrip: () -> Unit,
     showMap : Boolean, // for preview needs
     noticeMessage: String? = null,
-    stopDemands: List<com.beg.shuttlespot.core.model.StopPassengerDemand> = emptyList(),
+    stopDemands: List<StopPassengerDemand> = emptyList(),
 ) {
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.PartiallyExpanded,
@@ -113,6 +114,13 @@ private fun DriverLiveTripContent(
         sheetContainerColor = MaterialTheme.colorScheme.background,
         sheetContent = {
             if (trip != null) {
+                val nextStopDemand = stopDemands.firstOrNull {
+                    it.stopSequence == trip.currentStopSequence + 1
+                }
+                val waitingCount = nextStopDemand?.waitingPassengerCount ?: trip.waitingPassengerCount
+                val currentStopBoarded = nextStopDemand?.boardedPassengerCount ?: 0
+                val totalBoardedCount = stopDemands.sumOf { it.boardedPassengerCount }
+
                 Column(modifier = Modifier.fillMaxWidth()) {
                     DriverTripStatusSheet(
                         trip = trip,
@@ -122,9 +130,10 @@ private fun DriverLiveTripContent(
                         onFinishTrip = onFinishTrip,
                         routeName = mapState.routeName.ifBlank { trip.routeId },
                         routeDistance = mapState.path.routeDistanceLabel(),
-                        confirmedPassengerCount = stopDemands.firstOrNull {
-                            it.stopSequence == trip.currentStopSequence + 1
-                        }?.boardedPassengerCount ?: 0,
+                        waitingPassengerCount = waitingCount,
+                        boardedPassengerCount = totalBoardedCount,
+                        currentStopBoardedCount = currentStopBoarded,
+                        maxCapacity = 50,
                         modifier = Modifier.navigationBarsPadding(),
                     )
                 }

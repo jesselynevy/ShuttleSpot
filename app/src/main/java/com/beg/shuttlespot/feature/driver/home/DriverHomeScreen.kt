@@ -291,7 +291,7 @@ private fun buildDriverStops(
         DriverStopUi(
             name = stop.name,
             scheduledTime = stop.scheduledTime ?: "-",
-            passengerCount = demands.firstOrNull { it.stopId == stop.id }?.boardedPassengerCount
+            passengerCount = demands.firstOrNull { it.stopId == stop.id }?.let { it.waitingPassengerCount + it.boardedPassengerCount }
                 ?: if (stop.sequence == trip.currentStopSequence + 1) trip.waitingPassengerCount else 0,
             state = stopState,
         )

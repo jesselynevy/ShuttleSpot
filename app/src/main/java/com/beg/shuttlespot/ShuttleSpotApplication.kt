@@ -6,6 +6,7 @@ package com.beg.shuttlespot
 import android.app.Application
 import com.beg.shuttlespot.data.location.PassengerLocationStreamer
 import dagger.hilt.android.HiltAndroidApp
+import com.beg.shuttlespot.data.sync.AnnouncementSyncWorker
 import com.beg.shuttlespot.data.sync.OutboxSyncScheduler
 import com.beg.shuttlespot.BuildConfig
 import javax.inject.Inject
@@ -21,6 +22,8 @@ class ShuttleSpotApplication : Application() {
         super.onCreate()
         if (!BuildConfig.USE_DEMO_DATA) {
             outboxSyncScheduler.enqueue()
+            // Background check for new announcements (alerts only for ones not seen yet).
+            AnnouncementSyncWorker.schedule(this)
         }
 
         if (!BuildConfig.USE_DEMO_DATA) {

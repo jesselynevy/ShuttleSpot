@@ -21,7 +21,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
@@ -47,6 +49,7 @@ class PersistedAnnouncementRepository @Inject constructor(
     private companion object {
         const val KEY_LAST_SEEN_PREFIX = "announcement_last_seen_"
         const val NOT_SET = -1L
+        const val POLL_INTERVAL_MS = 30_000L
     }
 
     /** App-wide scope so a refresh is not cancelled when a screen or the session flow changes. */
@@ -57,19 +60,58 @@ class PersistedAnnouncementRepository @Inject constructor(
 
     override fun observeAnnouncements(): Flow<List<Announcement>> =
         // Only react when the user or the route actually changes, not on every session save.
-        dao.observeSession().map { it?.profileId ?: "default_user" }.distinctUntilChanged().flatMapLatest { profileId ->
-            dao.observeSelection(profileId).map { it?.routeId ?: "bsd" }.distinctUntilChanged().flatMapLatest { selectedRouteId ->
-                combine(
-                    dao.observeAnnouncementsForRoute(selectedRouteId)
-                        // Pull the latest announcements from Supabase each time the list is opened.
-                        .onStart { refreshScope.launch { refreshFromRemote(selectedRouteId) } },
-                    dao.observeRoutes(),
-                ) { cached, routes ->
-                    val routeNames = routes.associate { it.id to it.name }
-                    cached.map { it.toDomain(selectedRouteId, routeNames) }
+        dao.observeSession()
+            .map { (it?.profileId ?: "default_user") to it?.role.equals("DRIVER", ignoreCase = true) }
+            .distinctUntilChanged()
+            .flatMapLatest { (profileId, isDriver) ->
+                if (isDriver) {
+                    // Drivers see every announcement, so one they just published shows at once
+                    // whatever form its route id was saved in.
+                    combine(dao.observeAnnouncements(), dao.observeRoutes()) { cached, routes ->
+                        val routeNames = routes.associate { it.id to it.name }
+                        cached.map { it.toDomain("", routeNames) }
+                    }
+                } else {
+                    dao.observeSelection(profileId).map { it?.routeId ?: "bsd" }.distinctUntilChanged().flatMapLatest { selectedRouteId ->
+                        combine(
+                            dao.observeAnnouncements(),
+                            dao.observeRoutes(),
+                            // While a screen shows announcements, check Supabase every 30 s for new ones.
+                            pollRemote(selectedRouteId),
+                        ) { cached, routes, _ ->
+                            val routeNames = routes.associate { it.id to it.name }
+                            cached
+                                .filter { matchesRoute(it.routeId, selectedRouteId) }
+                                .map { it.toDomain(selectedRouteId, routeNames) }
+                        }
+                    }
                 }
             }
+
+    /** Emits right away and then every [POLL_INTERVAL_MS], starting a background refresh each time. */
+    private fun pollRemote(selectedRouteId: String): Flow<Unit> = flow {
+        while (true) {
+            refreshScope.launch { refreshFromRemote(selectedRouteId) }
+            emit(Unit)
+            delay(POLL_INTERVAL_MS)
         }
+    }
+
+    /** General announcements, or ones for the passenger's route (local id or Supabase UUID). */
+    private fun matchesRoute(routeId: String?, selectedRouteId: String): Boolean {
+        if (routeId.isNullOrBlank() || routeId.equals("all", ignoreCase = true)) return true
+        if (routeId == selectedRouteId) return true
+        val uuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
+        return uuid != null && uuid == SupabaseUuidMapper.toRemoteRouteUuid(selectedRouteId)
+    }
+
+    /** Background sync used by [com.beg.shuttlespot.data.sync.AnnouncementSyncWorker]. */
+    suspend fun syncForCurrentPassenger() {
+        val session = dao.observeSession().firstOrNull() ?: return
+        if (!session.role.equals("PASSENGER", ignoreCase = true)) return
+        val routeId = dao.observeSelection(session.profileId).firstOrNull()?.routeId ?: return
+        refreshFromRemote(routeId)
+    }
 
     override suspend fun publishAnnouncement(
         authorId: String,

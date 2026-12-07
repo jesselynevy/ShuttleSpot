@@ -280,7 +280,7 @@ fun BoardedPassengerCountCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Konfirmasi naik di halte ini",
+            text = "Penumpang naik di halte ini",
             style = MaterialTheme.typography.titleMedium,
         )
 
@@ -302,12 +302,6 @@ fun BoardedPassengerCountCard(
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                StatusBadge(
-                    text = "▧  Hitungan Sistem",
-                    color = LabelColor.Grey,
-                    style = LabelStyle.Soft,
-                )
-
                 Text(
                     text = passengerCount.toString(),
                     style = MaterialTheme.typography.headlineMedium,
@@ -316,7 +310,7 @@ fun BoardedPassengerCountCard(
                 )
 
                 Text(
-                    text = "Penumpang yang sudah konfirmasi\nmelalui aplikasi",
+                    text = "Penumpang yang mengonfirmasi\nsudah naik bus",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

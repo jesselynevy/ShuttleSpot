@@ -17,4 +17,5 @@ interface PassengerTripRepository {
     suspend fun submitBoardingIntent(tripId: String, stopId: String, idempotencyKey: String): BoardingIntent
     // Handles the cancel boarding intent responsibility.
     suspend fun cancelBoardingIntent(tripId: String, stopId: String)
+    suspend fun confirmPassengerBoarded(tripId: String, stopId: String)
 }

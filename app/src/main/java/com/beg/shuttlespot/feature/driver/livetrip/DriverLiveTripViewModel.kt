@@ -125,6 +125,7 @@ class DriverLiveTripViewModel @Inject constructor(
 
     private suspend fun loadTrip() {
         _state.value = DriverLiveTripUiState.Loading
+        runCatching { routes.refreshRoutes() }
         _state.value = try {
             trips.getAssignedTrip()?.let(DriverLiveTripUiState::Ready) ?: DriverLiveTripUiState.NoAssignment
         } catch (error: Exception) {

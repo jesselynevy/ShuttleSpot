@@ -133,6 +133,7 @@ class DriverHomeViewModel @Inject constructor(
 
     private suspend fun loadTrip() {
         _state.value = DriverHomeUiState.Loading
+        runCatching { routes.refreshRoutes() }
         _state.value = try {
             trips.getAssignedTrip()?.let(DriverHomeUiState::Ready) ?: DriverHomeUiState.NoAssignment
         } catch (error: Exception) {

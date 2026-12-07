@@ -21,6 +21,7 @@ import com.beg.shuttlespot.data.local.TripSnapshotEntity
 import com.beg.shuttlespot.data.location.DemoLocationUpdate
 import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.sync.OutboxSyncTrigger
+import com.beg.shuttlespot.data.remote.PassengerMutationRemote
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -48,6 +49,7 @@ class RoomPassengerTripRepository @Inject constructor(
     private val outboxSyncTrigger: OutboxSyncTrigger = OutboxSyncTrigger {},
     private val routeRepository: RouteRepository? = null,
     private val driverLocationStore: DriverLocationStore? = null,
+    private val passengerMutationRemote: PassengerMutationRemote,
 ) : PassengerTripRepository {
     private val demoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val demoDeriver = PassengerStatusDeriver()
@@ -148,6 +150,29 @@ class RoomPassengerTripRepository @Inject constructor(
         if (!BuildConfig.USE_DEMO_DATA) outboxSyncTrigger.enqueue()
     }
 
+    override suspend fun confirmPassengerBoarded(tripId: String, stopId: String) {
+        val profileId = requireNotNull(sessions.observeSession().first()?.profileId) {
+            "Sesi diperlukan untuk mengonfirmasi sudah naik."
+        }
+        val existing = requireNotNull(dao.getBoardingIntent(profileId, tripId, stopId)) {
+            "Konfirmasi minat naik belum tersimpan."
+        }
+        if (existing.status == BoardingIntentStatus.BOARDED.name) return
+        require(existing.status == BoardingIntentStatus.CONFIRMED.name) {
+            "Tunggu sampai konfirmasi minat naik tersinkron."
+        }
+
+        if (!BuildConfig.USE_DEMO_DATA) {
+            passengerMutationRemote.confirmPassengerBoarded(tripId, stopId)
+        }
+        dao.upsertBoardingIntent(
+            existing.copy(
+                status = BoardingIntentStatus.BOARDED.name,
+                updatedAtEpochMillis = System.currentTimeMillis(),
+            ),
+        )
+    }
+
     // Handles the ensure demo snapshot responsibility.
     private suspend fun ensureDemoSnapshot(routeId: String) {
         if (!BuildConfig.USE_DEMO_DATA) return
@@ -229,6 +254,7 @@ class RoomPassengerTripRepository @Inject constructor(
         val confirmed = boardingIntent?.status in setOf(
             BoardingIntentStatus.CONFIRMED.name,
             BoardingIntentStatus.PENDING_SYNC.name,
+            BoardingIntentStatus.BOARDED.name,
         )
         val location = context.update.location
         val derived = demoDeriver.deriveFromPoint(

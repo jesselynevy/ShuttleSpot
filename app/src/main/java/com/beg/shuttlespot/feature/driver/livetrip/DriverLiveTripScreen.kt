@@ -124,7 +124,7 @@ private fun DriverLiveTripContent(
                         routeDistance = mapState.path.routeDistanceLabel(),
                         confirmedPassengerCount = stopDemands.firstOrNull {
                             it.stopSequence == trip.currentStopSequence + 1
-                        }?.confirmedPassengerCount ?: trip.waitingPassengerCount,
+                        }?.boardedPassengerCount ?: 0,
                         modifier = Modifier.navigationBarsPadding(),
                     )
                 }

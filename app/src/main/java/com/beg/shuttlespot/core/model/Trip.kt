@@ -35,7 +35,7 @@ data class ActiveTripSnapshot(
 )
 
 // Defines the boarding intent status type.
-enum class BoardingIntentStatus { NONE, PENDING_SYNC, CONFIRMED, CANCELLED, UNAVAILABLE }
+enum class BoardingIntentStatus { NONE, PENDING_SYNC, CONFIRMED, BOARDED, CANCELLED, UNAVAILABLE }
 
 // Defines the boarding intent type.
 data class BoardingIntent(
@@ -59,12 +59,12 @@ data class DriverTripSnapshot(
     val waitingPassengerCount: Int
 )
 
-/** Number of confirmed boarding intents for one stop on a specific trip. */
+/** Number of passengers who explicitly confirmed boarding at one stop on one trip. */
 data class StopPassengerDemand(
     val stopId: String,
     val stopSequence: Int,
     val stopName: String,
-    val confirmedPassengerCount: Int,
+    val boardedPassengerCount: Int,
 )
 
 // defines the state of the current driver's live trip

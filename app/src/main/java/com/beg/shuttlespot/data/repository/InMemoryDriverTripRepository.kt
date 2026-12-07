@@ -30,7 +30,7 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
                 stopId = "bsd_umn_$sequence",
                 stopSequence = sequence,
                 stopName = name,
-                confirmedPassengerCount = if (sequence == current.currentStopSequence + 1) {
+                boardedPassengerCount = if (sequence == current.currentStopSequence + 1) {
                     current.waitingPassengerCount
                 } else {
                     0

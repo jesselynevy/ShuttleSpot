@@ -192,4 +192,10 @@ class InMemoryPassengerTripRepository @Inject constructor(
         }
     }
 
+    override suspend fun confirmPassengerBoarded(tripId: String, stopId: String) {
+        if (intent.value?.tripId == tripId && intent.value?.stopId == stopId) {
+            intent.value = intent.value?.copy(status = BoardingIntentStatus.BOARDED)
+        }
+    }
+
 }

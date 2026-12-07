@@ -44,6 +44,12 @@ interface NotificationRepository {
     /** Whether the passenger wants announcement push notifications (Profile setting). */
     val announcementsEnabled: StateFlow<Boolean> get() = MutableStateFlow(true)
 
+    /** Leaves every route topic and the general topic, e.g. on sign-out. */
+    suspend fun clearTopicSubscriptions() {}
+
+    /** True when an announcement push for [routeId] (null or blank = general) is meant for the signed-in passenger. */
+    suspend fun shouldShowAnnouncementPush(routeId: String?): Boolean = true
+
     /** Turns announcement pushes on or off: updates FCM topics and the Supabase subscription. */
     suspend fun setAnnouncementsEnabled(enabled: Boolean) {}
 }
@@ -78,10 +84,36 @@ class RoomNotificationRepository @Inject constructor(
                 if (_announcementsEnabled.value) fcm.subscribeToTopic(topic).await()
                 else fcm.unsubscribeFromTopic(topic).await()
             }
+            // Leave every other route's topic, so a phone used by another passenger earlier
+            // (or an old route choice) does not keep receiving that route's announcements.
+            SupabaseUuidMapper.ROUTE_CATALOG.keys
+                .filter { it != routeUuid }
+                .forEach { fcm.unsubscribeFromTopic("route_$it").await() }
         }.onFailure {
             if (it is CancellationException) throw it
             Log.e("NotificationRepo", "Failed to update topic subscriptions", it)
         }
+    }
+
+    override suspend fun clearTopicSubscriptions() {
+        runCatching {
+            val fcm = FirebaseMessaging.getInstance()
+            fcm.unsubscribeFromTopic(GENERAL_TOPIC).await()
+            SupabaseUuidMapper.ROUTE_CATALOG.keys.forEach { fcm.unsubscribeFromTopic("route_$it").await() }
+            lastSyncedKey = null
+        }.onFailure {
+            if (it is CancellationException) throw it
+            Log.e("NotificationRepo", "Failed to clear topic subscriptions", it)
+        }
+    }
+
+    override suspend fun shouldShowAnnouncementPush(routeId: String?): Boolean {
+        val session = dao.observeSession().firstOrNull() ?: return false
+        // Drivers write announcements; they are not the audience.
+        if (session.role.equals(UserRole.DRIVER.name, ignoreCase = true)) return false
+        val target = SupabaseUuidMapper.toRemoteRouteUuid(routeId) ?: return routeId.isNullOrBlank()
+        val mine = SupabaseUuidMapper.toRemoteRouteUuid(dao.observeSelection(session.profileId).firstOrNull()?.routeId)
+        return target == mine
     }
 
     override fun observeNotifications(profileId: String): Flow<List<AppNotification>> =

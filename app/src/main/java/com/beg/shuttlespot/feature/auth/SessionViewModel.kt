@@ -52,6 +52,10 @@ class SessionViewModel @Inject constructor(
     // Handles the sign out responsibility.
     fun signOut() {
         // Performs this state update asynchronously in the ViewModel scope.
-        viewModelScope.launch { repository.signOut() }
+        viewModelScope.launch {
+            // Stop receiving this user's route announcements on this phone.
+            runCatching { notificationRepository.clearTopicSubscriptions() }
+            repository.signOut()
+        }
     }
 }

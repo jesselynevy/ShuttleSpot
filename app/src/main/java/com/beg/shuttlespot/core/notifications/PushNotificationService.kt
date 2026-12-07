@@ -56,19 +56,26 @@ class PushNotificationService : FirebaseMessagingService() {
         // Respect the Profile setting in case a push arrives before the topic change takes effect.
         if (target == NotificationTarget.ANNOUNCEMENT && !notificationRepository.announcementsEnabled.value) return
 
-        val announcementId = message.data["announcement_id"]
-        val notificationId = announcementId ?: message.messageId ?: UUID.randomUUID().toString()
+        val notificationId = message.messageId ?: UUID.randomUUID().toString()
 
-        // 1. Show Android System Status Bar Notification
-        NotificationBuilder(applicationContext).showNotification(
-            title = title,
-            body = body,
-            target = target,
-            announcementId = message.data["announcement_id"],
-        )
-
-        // 2. Persist to Room Database so it displays in NotificationsTab offline
         serviceScope.launch {
+            // Last safety check: an announcement for another route is never shown.
+            if (target == NotificationTarget.ANNOUNCEMENT &&
+                !notificationRepository.shouldShowAnnouncementPush(message.data["route_id"])
+            ) {
+                Log.d("PushNotificationService", "Ignored announcement push for another route")
+                return@launch
+            }
+
+            // 1. Show Android System Status Bar Notification
+            NotificationBuilder(applicationContext).showNotification(
+                title = title,
+                body = body,
+                target = target,
+                announcementId = message.data["announcement_id"],
+            )
+
+            // 2. Persist to Room Database so it displays in NotificationsTab offline
             // Save under the signed-in user's id so it shows in their Notifications tab.
             val profileId = dao.observeSession().firstOrNull()?.profileId
             if (profileId.isNullOrBlank()) {

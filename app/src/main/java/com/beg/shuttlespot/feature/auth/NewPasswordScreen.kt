@@ -53,8 +53,8 @@ fun NewPasswordScreen(
         if (state.passwordUpdated) onPasswordUpdated()
     }
 
-    Box(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 28.dp)) {
+    Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
+        Column(Modifier.fillMaxWidth().weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 28.dp)) {
         Spacer(Modifier.height(168.dp))
         Text(stringResource(R.string.auth_new_password_title), Modifier.fillMaxWidth(),
             textAlign = TextAlign.Center, style = MaterialTheme.typography.headlineSmall)
@@ -128,14 +128,14 @@ fun NewPasswordScreen(
         )
         state.error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
         state.errorRes?.let { Text(stringResource(it), color = MaterialTheme.colorScheme.error) }
-        Spacer(Modifier.height(144.dp))
+        Spacer(Modifier.height(24.dp))
         }
         Button(
             onClick = {
                 viewModel.updatePassword(password, passwordConfirmation)
             },
             enabled = !state.loading,
-            modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth()
+            modifier = Modifier.fillMaxWidth()
                 .padding(horizontal = 28.dp, vertical = 16.dp).height(48.dp),
         ) {
             Text(stringResource(if (state.loading) R.string.auth_saving else R.string.auth_save_password))

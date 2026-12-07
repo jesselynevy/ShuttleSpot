@@ -57,15 +57,24 @@ fun AnnouncementListItem(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             if (item.tags.isNotEmpty()) {
-                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    item.tags.forEach { tag -> StatusBadge(tag.label, tag.badgeColor()) }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    item.tags.forEach { tag ->
+                        // Route chips may shrink (ellipsis); short chips like "Penting" keep their full width.
+                        val chipModifier = if (tag.kind == AnnouncementTagKind.General) Modifier
+                            else Modifier.weight(1f, fill = false)
+                        StatusBadge(tag.label, tag.badgeColor(), modifier = chipModifier)
+                    }
                 }
             }
-            Row(verticalAlignment = Alignment.Top) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
                 if (!item.isRead) {
                     Box(
                         Modifier
-                            .padding(top = 7.dp, end = 8.dp)
+                            .padding(end = 8.dp)
                             .size(8.dp)
                             .clip(CircularShape)
                             .background(scheme.primary)
@@ -76,12 +85,15 @@ fun AnnouncementListItem(
                     modifier = Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall,
                     color = titleColor,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
                 )
                 Spacer(Modifier.width(12.dp))
                 Text(
                     text = formatPostedAt(item.postedAtEpochMillis),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = titleColor,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = scheme.onSurfaceVariant,
+                    maxLines = 1,
                 )
             }
             Text(

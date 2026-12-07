@@ -13,6 +13,7 @@ import com.beg.shuttlespot.data.remote.notifications.RemoteAnnouncementDto
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
@@ -35,10 +36,15 @@ class PersistedAnnouncementRepository @Inject constructor(
             val profileId = session?.profileId ?: "default_user"
             dao.observeSelection(profileId).flatMapLatest { selection ->
                 val selectedRouteId = selection?.routeId ?: "bsd"
-                dao.observeAnnouncementsForRoute(selectedRouteId)
-                    // Pull the latest announcements from Supabase each time the list is opened.
-                    .onStart { refreshFromRemote(selectedRouteId) }
-                    .map { cached -> cached.map { it.toDomain() } }
+                combine(
+                    dao.observeAnnouncementsForRoute(selectedRouteId)
+                        // Pull the latest announcements from Supabase each time the list is opened.
+                        .onStart { refreshFromRemote(selectedRouteId) },
+                    dao.observeRoutes(),
+                ) { cached, routes ->
+                    val routeNames = routes.associate { it.id to it.name }
+                    cached.map { it.toDomain(selectedRouteId, routeNames) }
+                }
             }
         }
 
@@ -90,7 +96,7 @@ class PersistedAnnouncementRepository @Inject constructor(
         }
     }
 
-    /** Copies the server's announcements for this route (and general ones) into Room and notifies passengers. */
+    /** Copies the server's announcements for this route (and general ones) into Room. */
     private suspend fun refreshFromRemote(selectedRouteId: String) {
         if (!SupabaseConfig.isConfigured) return
         runCatching {
@@ -140,14 +146,31 @@ class PersistedAnnouncementRepository @Inject constructor(
         runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
             ?: runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
 
-    private fun CachedAnnouncementEntity.toDomain() = Announcement(
+    /** Readable route label for a chip: cached route name, then the known catalogue, never a raw UUID. */
+    private fun routeLabel(routeId: String?, routeNames: Map<String, String>): String {
+        if (routeId.isNullOrBlank()) return "Umum"
+        val uuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
+        return routeNames[routeId]
+            ?: uuid?.let { routeNames[it] }
+            ?: uuid?.let { SupabaseUuidMapper.ROUTE_CATALOG[it] }
+            ?: "Rute lain"
+    }
+
+    private fun CachedAnnouncementEntity.toDomain(
+        selectedRouteId: String,
+        routeNames: Map<String, String>,
+    ) = Announcement(
         id = id,
         sender = "Driver",
         title = title,
         message = body,
         postedAtEpochMillis = publishedAtEpochMillis,
         tags = listOf(
-            AnnouncementTag(if (routeId.isNullOrBlank()) "Umum" else "Rute $routeId", AnnouncementTagKind.Route),
+            AnnouncementTag(
+                routeLabel(routeId, routeNames),
+                // Blue chip for the passenger's own route, green/purple for others.
+                if (routeId == selectedRouteId) AnnouncementTagKind.MainRoute else AnnouncementTagKind.Route,
+            ),
             AnnouncementTag("Penting", AnnouncementTagKind.General),
         ),
         isRead = false,

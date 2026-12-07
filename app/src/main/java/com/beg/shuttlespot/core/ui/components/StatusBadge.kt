@@ -11,6 +11,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.beg.shuttlespot.core.ui.theme.LocalExtendedColors
 import com.beg.shuttlespot.core.ui.theme.StatusPillShape
@@ -28,9 +29,15 @@ enum class LabelStyle{
 
 @Composable
 // Renders the status badge UI section.
-fun StatusBadge(text: String, color : LabelColor, style : LabelStyle = LabelStyle.Soft){
+fun StatusBadge(
+    text: String,
+    color : LabelColor,
+    style : LabelStyle = LabelStyle.Soft,
+    modifier: Modifier = Modifier,
+){
     val (containerColor, contentColor) = getLabelColors(color, style)
     Surface(
+        modifier = modifier,
         color = containerColor,
         shape = StatusPillShape,
         contentColor = contentColor,
@@ -41,6 +48,9 @@ fun StatusBadge(text: String, color : LabelColor, style : LabelStyle = LabelStyl
         Text(
             text = text,
             style = MaterialTheme.typography.labelSmall,
+            // Chips stay on one line; long text is cut with "…" instead of wrapping.
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp)
         )
     }

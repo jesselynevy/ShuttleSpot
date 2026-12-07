@@ -2,10 +2,12 @@ package com.beg.shuttlespot.feature.driver.home
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.RouteDetails
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.LocationPublisher
+import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
 import com.beg.shuttlespot.data.repository.DriverLocationOutbox
 import com.beg.shuttlespot.data.repository.RouteRepository
@@ -18,6 +20,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -39,11 +42,17 @@ class DriverHomeViewModel @Inject constructor(
     private val locationPublisher: LocationPublisher,
     private val locationOutbox: DriverLocationOutbox,
     private val routes: RouteRepository,
-    sessions: SessionRepository,
+    private val announcementRepository: AnnouncementRepository,
+    private val sessions: SessionRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow<DriverHomeUiState>(DriverHomeUiState.Loading)
     val state: StateFlow<DriverHomeUiState> = _state.asStateFlow()
 
+    val announcements: StateFlow<List<Announcement>> = announcementRepository.observeAnnouncements()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    // Daftar halte + nama rute untuk trip yang sedang Ready. Dipakai Driver Home untuk
+    // mengisi "Progres Rute"
     val routeDetails: StateFlow<RouteDetails?> = state
         .map { (it as? DriverHomeUiState.Ready)?.trip?.routeId }
         .distinctUntilChanged()
@@ -71,6 +80,33 @@ class DriverHomeViewModel @Inject constructor(
         trips.finishTrip(trip.tripId).also {
             locationPublisher.stop()
             locationOutbox.clearTrip(trip.tripId)
+        }
+    }
+
+    fun publishAnnouncement(
+        title: String,
+        body: String,
+        onSuccess: () -> Unit,
+        onError: (String) -> Unit,
+    ) {
+        val currentReady = _state.value as? DriverHomeUiState.Ready
+        val routeId = currentReady?.trip?.routeId ?: "bsd"
+
+        viewModelScope.launch {
+            try {
+                val session = sessions.observeSession().firstOrNull()
+                val authorId = session?.profileId ?: "driver_id"
+
+                announcementRepository.publishAnnouncement(
+                    authorId = authorId,
+                    routeId = routeId,
+                    title = title,
+                    body = body,
+                )
+                onSuccess()
+            } catch (e: Exception) {
+                onError(e.message ?: "Pengumuman belum dapat dikirim.")
+            }
         }
     }
 

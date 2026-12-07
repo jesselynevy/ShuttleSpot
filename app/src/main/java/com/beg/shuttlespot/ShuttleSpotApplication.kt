@@ -12,7 +12,7 @@ import javax.inject.Inject
 
 @HiltAndroidApp
 // Defines the shuttle spot application type.
-class ShuttleSpotApplication : Application(){
+class ShuttleSpotApplication : Application() {
     @Inject lateinit var outboxSyncScheduler: OutboxSyncScheduler
     @Inject lateinit var locationStreamer: PassengerLocationStreamer
 

@@ -22,6 +22,21 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Campaign
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.text.font.FontWeight
+import com.beg.shuttlespot.core.ui.components.PengumumanHomeCard
 import androidx.core.content.ContextCompat
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.R
@@ -45,9 +60,12 @@ fun DriverHomeScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val routeDetails by viewModel.routeDetails.collectAsState()
+    val announcements by viewModel.announcements.collectAsState()
     val sessionState by sessionViewModel.state.collectAsState()
     val driverName = (sessionState as? SessionUiState.Ready)?.session?.displayName ?: "Driver"
     val context = LocalContext.current
+
+    var showCreateAnnouncement by remember { mutableStateOf(false) }
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions(),
@@ -100,6 +118,24 @@ fun DriverHomeScreen(
             tripTotal = trip?.totalStops ?: 0,
         )
 
+        Button(
+            onClick = { showCreateAnnouncement = true },
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Icon(
+                imageVector = Icons.Outlined.Campaign,
+                contentDescription = null,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Buat Pengumuman Rute")
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("Pengumuman Rute Terbaru", style = MaterialTheme.typography.titleSmall)
+            PengumumanHomeCard(announcements)
+        }
+
         when (val current = state) {
             DriverHomeUiState.Loading -> Text("Memuat perjalanan…")
             DriverHomeUiState.NoAssignment -> Text(stringResource(R.string.driver_active_trip_missing))
@@ -122,7 +158,110 @@ fun DriverHomeScreen(
             }
         }
     }
+
+    if (showCreateAnnouncement) {
+        CreateAnnouncementDialog(
+            onDismiss = { showCreateAnnouncement = false },
+            onSend = { title, body ->
+                viewModel.publishAnnouncement(
+                    title = title,
+                    body = body,
+                    onSuccess = { showCreateAnnouncement = false },
+                    onError = { showCreateAnnouncement = false },
+                )
+            },
+        )
+    }
 }
+
+@Composable
+fun CreateAnnouncementDialog(
+    onDismiss: () -> Unit,
+    onSend: (title: String, body: String) -> Unit,
+) {
+    var title by remember { mutableStateOf("") }
+    var body by remember { mutableStateOf("") }
+    var errorMessage by remember { mutableStateOf<String?>(null) }
+    var isLoading by remember { mutableStateOf(false) }
+
+    AlertDialog(
+        onDismissRequest = { if (!isLoading) onDismiss() },
+        title = {
+            Text(
+                text = "Buat Pengumuman Rute",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+            )
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+            ) {
+                Text(
+                    text = "Pengumuman akan dikirim sebagai notifikasi ke seluruh penumpang di rute ini.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+
+                OutlinedTextField(
+                    value = title,
+                    onValueChange = {
+                        title = it
+                        errorMessage = null
+                    },
+                    label = { Text("Judul Pengumuman") },
+                    placeholder = { Text("e.g. Keterlambatan Bus Rute BSD") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                OutlinedTextField(
+                    value = body,
+                    onValueChange = {
+                        body = it
+                        errorMessage = null
+                    },
+                    label = { Text("Isi Pengumuman") },
+                    placeholder = { Text("Tulis rincian pesan untuk penumpang...") },
+                    maxLines = 4,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                if (errorMessage != null) {
+                    Text(
+                        text = errorMessage!!,
+                        color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            Button(
+                onClick = {
+                    if (title.isBlank() || body.isBlank()) {
+                        errorMessage = "Judul dan isi pengumuman tidak boleh kosong."
+                    } else {
+                        isLoading = true
+                        onSend(title.trim(), body.trim())
+                    }
+                },
+                enabled = !isLoading && title.isNotBlank() && body.isNotBlank(),
+            ) {
+                Text(if (isLoading) "Mengirim..." else "Kirim")
+            }
+        },
+        dismissButton = {
+            OutlinedButton(
+                onClick = onDismiss,
+                enabled = !isLoading,
+            ) {
+                Text("Batal")
+            }
+        },
+    )
+}
+
 
 private fun buildDriverStops(trip: DriverTripSnapshot, stops: List<Stop>): List<DriverStopUi> =
     stops.sortedBy { it.sequence }.map { stop ->

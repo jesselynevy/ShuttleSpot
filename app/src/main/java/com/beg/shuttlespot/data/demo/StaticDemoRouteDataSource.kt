@@ -26,6 +26,7 @@ class StaticDemoRouteDataSource @Inject constructor(): DemoRouteDataSource {
         Route(id = "umn_tangerang_city", name = "UMN ke Tangerang City"),
         Route(id = "cisauk_umn", name = "Intermoda Cisauk ke UMN"),
         Route(id = "umn_cisauk", name = "UMN ke Intermoda Cisauk"),
+        Route(id = "umn_bsd", name = "UMN ke Pasar Modern BSD"),
     )
 
     private val routeDetails = listOf(
@@ -66,6 +67,7 @@ class StaticDemoRouteDataSource @Inject constructor(): DemoRouteDataSource {
         ), TRAFFIC_NOTICE),
         detail(routes[6], listOf("Intermoda Cisauk", "UMN"), listOf(entry("Pagi", "07.00", "Intermoda Cisauk – UMN"))),
         detail(routes[7], listOf("UMN", "Intermoda Cisauk"), listOf(entry("Sore", "17.45", "UMN – Intermoda Cisauk")), TRAFFIC_NOTICE),
+        detail(routes[8], listOf("UMN", "Halte Pasar Modern BSD"), listOf(entry("Sore", "17.00", "UMN – Halte Pasar Modern BSD")), TRAFFIC_NOTICE),
     )
 
     // Handles the detail responsibility.

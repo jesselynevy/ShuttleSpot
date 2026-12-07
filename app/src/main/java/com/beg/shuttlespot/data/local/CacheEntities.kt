@@ -52,7 +52,12 @@ data class CachedTimetableEntryEntity(
 /** Stores one passenger's saved primary route, pickup stop, and destination stop. */
 @Entity(tableName = "primary_selection")
 // Defines the primary selection entity type.
-data class PrimarySelectionEntity(@PrimaryKey val profileId: String, val routeId: String, val pickupStopId: String, val destinationStopId: String)
+data class PrimarySelectionEntity(
+    @PrimaryKey val profileId: String,
+    val routeId: String,
+    val pickupStopId: String,
+    val destinationStopId: String
+)
 
 /** Stores the most recently known state of a trip for offline and stale-data display. */
 @Entity(tableName = "trip_snapshots")
@@ -75,7 +80,13 @@ data class TripSnapshotEntity(
 /** Stores announcements locally so recent service information remains readable offline. */
 @Entity(tableName = "cached_announcements")
 // Defines the cached announcement entity type.
-data class CachedAnnouncementEntity(@PrimaryKey val id: String, val title: String, val body: String, val routeId: String?, val publishedAtEpochMillis: Long)
+data class CachedAnnouncementEntity(
+    @PrimaryKey val id: String,
+    val title: String,
+    val body: String,
+    val routeId: String?,
+    val publishedAtEpochMillis: Long
+)
 
 /** Queues retryable changes made offline until they can be sent to the remote service. */
 @Entity(tableName = "outbox", indices = [Index(value = ["aggregateKey"])])

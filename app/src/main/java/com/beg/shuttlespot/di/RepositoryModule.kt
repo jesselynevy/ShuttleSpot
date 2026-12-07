@@ -4,45 +4,44 @@ package com.beg.shuttlespot.di
 
 // Dependencies used by this file.
 import com.beg.shuttlespot.BuildConfig
+import com.beg.shuttlespot.data.demo.DemoRouteDataSource
+import com.beg.shuttlespot.data.demo.StaticDemoRouteDataSource
+import com.beg.shuttlespot.data.location.FusedLocationPublisher
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.location.NoOpLocationPublisher
+import com.beg.shuttlespot.data.remote.PassengerMutationRemote
+import com.beg.shuttlespot.data.remote.SupabaseAuthDataSource
+import com.beg.shuttlespot.data.remote.SupabaseAuthDataSourceImpl
+import com.beg.shuttlespot.data.remote.SupabaseDriverTripRepository
+import com.beg.shuttlespot.data.remote.SupabaseOutboxRemoteDataSource
+import com.beg.shuttlespot.data.remote.SupabasePassengerMutationRemote
+import com.beg.shuttlespot.data.remote.SupabaseRouteDataSource
+import com.beg.shuttlespot.data.remote.SupabaseRouteDataSourceImpl
+import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
+import com.beg.shuttlespot.data.remote.notifications.SupabaseNotificationRemoteDataSource
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.AppThemeRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
-import com.beg.shuttlespot.data.repository.InMemoryAnnouncementRepository
 import com.beg.shuttlespot.data.repository.InMemoryDriverTripRepository
-import com.beg.shuttlespot.data.repository.RoomPassengerTripRepository
-// Dependencies used by this file.
-import com.beg.shuttlespot.data.repository.PassengerTripRepository
-import com.beg.shuttlespot.data.repository.PersistedSessionRepository
 import com.beg.shuttlespot.data.repository.NotificationRepository
-import com.beg.shuttlespot.data.repository.RoomNotificationRepository
-import com.beg.shuttlespot.data.repository.RouteRepository
+import com.beg.shuttlespot.data.repository.PassengerTripRepository
+import com.beg.shuttlespot.data.repository.PersistedAnnouncementRepository
 import com.beg.shuttlespot.data.repository.PersistedRouteRepository
+import com.beg.shuttlespot.data.repository.PersistedSessionRepository
+import com.beg.shuttlespot.data.repository.RoomNotificationRepository
+import com.beg.shuttlespot.data.repository.RoomPassengerTripRepository
+import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import com.beg.shuttlespot.data.repository.ThemeRepository
-// Dependencies used by this file.
-import com.beg.shuttlespot.data.demo.DemoRouteDataSource
-import com.beg.shuttlespot.data.demo.StaticDemoRouteDataSource
+import com.beg.shuttlespot.data.sync.OutboxSyncScheduler
+import com.beg.shuttlespot.data.sync.OutboxSyncTrigger
+import com.beg.shuttlespot.data.sync.RemoteMutationSink
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
 import dagger.hilt.InstallIn
 import dagger.hilt.components.SingletonComponent
-// Dependencies used by this file.
 import javax.inject.Singleton
-import com.beg.shuttlespot.data.remote.SupabaseRouteDataSource
-import com.beg.shuttlespot.data.remote.SupabaseRouteDataSourceImpl
-import com.beg.shuttlespot.data.remote.SupabaseAuthDataSource
-import com.beg.shuttlespot.data.remote.SupabaseAuthDataSourceImpl
-import com.beg.shuttlespot.data.remote.PassengerMutationRemote
-import com.beg.shuttlespot.data.remote.SupabaseOutboxRemoteDataSource
-import com.beg.shuttlespot.data.remote.SupabasePassengerMutationRemote
-import com.beg.shuttlespot.data.remote.SupabaseDriverTripRepository
-import com.beg.shuttlespot.data.sync.RemoteMutationSink
-import com.beg.shuttlespot.data.sync.OutboxSyncScheduler
-import com.beg.shuttlespot.data.sync.OutboxSyncTrigger
-import com.beg.shuttlespot.data.location.FusedLocationPublisher
 
 @Module // marks this class as a Hilt configuration file.
 @InstallIn(SingletonComponent::class) //Installs its bindings in the app-wide Hilt container.
@@ -65,10 +64,13 @@ abstract class RepositoryModule {
     abstract fun bindPassengerTripRepository(implementation: RoomPassengerTripRepository): PassengerTripRepository
 
     @Binds @Singleton
-    abstract fun bindAnnouncementRepository(implementation: InMemoryAnnouncementRepository): AnnouncementRepository
+    abstract fun bindAnnouncementRepository(implementation: PersistedAnnouncementRepository): AnnouncementRepository
 
     @Binds @Singleton
     abstract fun bindNotificationRepository(implementation: RoomNotificationRepository): NotificationRepository
+
+    @Binds @Singleton
+    abstract fun bindNotificationRemoteDataSource(implementation: SupabaseNotificationRemoteDataSource): NotificationRemoteDataSource
 
     @Binds @Singleton
     abstract fun bindThemeRepository(implementation: AppThemeRepository): ThemeRepository

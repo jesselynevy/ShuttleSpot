@@ -20,6 +20,8 @@ confettiKit = "0.7.0"
 maplibre = "11.11.0"
 supabase = "3.5.0"
 ktor = "3.0.3"
+googleGmsGoogleServices = "4.6.0"
+firebaseMessaging = "26.0.2"
 playServicesLocation = "21.3.0"
 
 [libraries]
@@ -55,6 +57,8 @@ maplibre-android-sdk = { module = "org.maplibre.gl:android-sdk", version.ref = "
 supabase-bom = { module = "io.github.jan-tennert.supabase:bom", version.ref = "supabase" }
 supabase-postgrest = { module = "io.github.jan-tennert.supabase:postgrest-kt" }
 supabase-auth = { module = "io.github.jan-tennert.supabase:auth-kt" }
+ktor-client-android = { module = "io.ktor:ktor-client-android", version.ref = "ktor" }
+firebase-messaging = { group = "com.google.firebase", name = "firebase-messaging", version.ref = "firebaseMessaging" }
 ktor-client-okhttp = { module = "io.ktor:ktor-client-okhttp", version.ref = "ktor" }
 play-services-location = { module = "com.google.android.gms:play-services-location", version.ref = "playServicesLocation" }
 supabase-realtime = { module = "io.github.jan-tennert.supabase:realtime-kt" }
@@ -65,3 +69,4 @@ kotlin-compose = { id = "org.jetbrains.kotlin.plugin.compose", version.ref = "ko
 ksp = { id = "com.google.devtools.ksp", version.ref = "ksp" }
 hilt = { id = "com.google.dagger.hilt.android", version.ref = "hilt" }
 kotlin-serialization = { id = "org.jetbrains.kotlin.plugin.serialization", version.ref = "kotlin" }
+google-gms-google-services = { id = "com.google.gms.google-services", version.ref = "googleGmsGoogleServices" }

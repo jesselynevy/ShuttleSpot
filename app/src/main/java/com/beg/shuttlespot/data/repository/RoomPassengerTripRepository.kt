@@ -10,20 +10,30 @@ import com.beg.shuttlespot.core.model.BoardingIntentStatus
 import com.beg.shuttlespot.core.model.EtaEstimate
 import com.beg.shuttlespot.core.model.GeoPoint
 import com.beg.shuttlespot.core.model.LiveLocation
+import com.beg.shuttlespot.core.model.RouteDetails
+import com.beg.shuttlespot.core.model.RouteSelection
 import com.beg.shuttlespot.core.model.TripStatus
 import com.beg.shuttlespot.data.local.CachedBoardingIntentEntity
 import com.beg.shuttlespot.data.local.OutboxEntity
 import com.beg.shuttlespot.data.local.OutboxOperation
 import com.beg.shuttlespot.data.local.ShuttleSpotDao
 import com.beg.shuttlespot.data.local.TripSnapshotEntity
+import com.beg.shuttlespot.data.location.DemoLocationUpdate
+import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.sync.OutboxSyncTrigger
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.collectLatest
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
 import org.json.JSONObject
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -36,7 +46,46 @@ class RoomPassengerTripRepository @Inject constructor(
     private val dao: ShuttleSpotDao,
     private val sessions: SessionRepository,
     private val outboxSyncTrigger: OutboxSyncTrigger = OutboxSyncTrigger {},
+    private val routeRepository: RouteRepository? = null,
+    private val driverLocationStore: DriverLocationStore? = null,
 ) : PassengerTripRepository {
+    private val demoScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val demoDeriver = PassengerStatusDeriver()
+
+    init {
+        val routes = routeRepository
+        val locations = driverLocationStore
+        if (BuildConfig.USE_DEMO_DATA && routes != null && locations != null) {
+            demoScope.launch {
+                routes.observePrimarySelection()
+                    .flatMapLatest { selection ->
+                        if (selection == null) {
+                            demoDeriver.reset()
+                            flowOf(null)
+                        } else {
+                            combine(
+                                routes.observeRouteDetails(selection.routeId),
+                                locations.demoUpdate,
+                            ) { details, update ->
+                                if (details != null && update?.routeId == selection.routeId) {
+                                    DemoPassengerLocationContext(selection, details, update)
+                                } else {
+                                    null
+                                }
+                            }
+                        }
+                    }
+                    .collectLatest { context ->
+                        if (context == null) {
+                            demoDeriver.reset()
+                        } else {
+                            writeDemoLocationSnapshot(context)
+                        }
+                    }
+            }
+        }
+    }
+
     // Implements framework behavior for observe active trip.
     override fun observeActiveTrip(routeId: String): Flow<ActiveTripSnapshot?> =
         dao.observeTripSnapshot(routeId)
@@ -145,6 +194,83 @@ class RoomPassengerTripRepository @Inject constructor(
         )
     }
 
+    private suspend fun writeDemoLocationSnapshot(context: DemoPassengerLocationContext) {
+        val selection = context.selection
+        val routeId = selection.routeId
+        val orderedStops = context.details.stops.sortedBy { it.sequence }
+        val routePath = context.details.path.takeIf { it.size >= 2 }
+            ?: orderedStops.mapNotNull { stop ->
+                val latitude = stop.latitude ?: return@mapNotNull null
+                val longitude = stop.longitude ?: return@mapNotNull null
+                GeoPoint(latitude, longitude)
+            }
+        if (routePath.size < 2) return
+
+        val cumulativeMeters = RoutePaths.cumulativeMeters(routePath)
+        val resolvedStops = orderedStops.mapNotNull { stop ->
+            val latitude = stop.latitude ?: return@mapNotNull null
+            val longitude = stop.longitude ?: return@mapNotNull null
+            val point = GeoPoint(latitude, longitude)
+            PassengerStatusDeriver.ResolvedStop(
+                id = stop.id,
+                name = stop.name,
+                point = point,
+                routeProgress = RoutePaths.progressNear(routePath, cumulativeMeters, point),
+            )
+        }.sortedBy { it.routeProgress }
+        if (resolvedStops.size < 2) return
+
+        val tripId =
+            if (BuildConfig.USE_DEMO_GPS) context.update.tripId
+            else demoTripId(routeId)
+
+        val profileId = sessions.observeSession().first()?.profileId ?: return
+        val boardingIntent = dao.getBoardingIntent(profileId, tripId, selection.pickupStopId)
+        val confirmed = boardingIntent?.status in setOf(
+            BoardingIntentStatus.CONFIRMED.name,
+            BoardingIntentStatus.PENDING_SYNC.name,
+        )
+        val location = context.update.location
+        val derived = demoDeriver.deriveFromPoint(
+            busPoint = GeoPoint(location.latitude, location.longitude),
+            routePath = routePath,
+            cumulativeMeters = cumulativeMeters,
+            stops = resolvedStops,
+            pickupStopId = selection.pickupStopId,
+            confirmed = confirmed,
+        )
+        val now = location.capturedAtEpochMillis
+        val snapshot = dao.getTripSnapshot(routeId) ?: TripSnapshotEntity(
+            tripId = tripId,
+            routeId = routeId,
+            vehicleLabel = "D 8801 VBN",
+            status = derived.status.name,
+            progress = derived.progress,
+            previousStopName = derived.previousStopName,
+            nextStopName = derived.nextStopName,
+            etaMinutes = derived.etaMinutes,
+            latitude = location.latitude,
+            longitude = location.longitude,
+            capturedAtEpochMillis = now,
+            updatedAtEpochMillis = now,
+        )
+        dao.upsertTripSnapshot(
+            snapshot.copy(
+                tripId = tripId,
+                vehicleLabel = "D 8801 VBN",
+                status = derived.status.name,
+                progress = derived.progress,
+                previousStopName = derived.previousStopName,
+                nextStopName = derived.nextStopName,
+                etaMinutes = derived.etaMinutes,
+                latitude = location.latitude,
+                longitude = location.longitude,
+                capturedAtEpochMillis = now,
+                updatedAtEpochMillis = now,
+            )
+        )
+    }
+
     // Handles the cached boarding intent entity responsibility.
     private fun CachedBoardingIntentEntity.toDomain() = BoardingIntent(
         tripId, stopId, BoardingIntentStatus.valueOf(status), idempotencyKey,
@@ -169,4 +295,10 @@ class RoomPassengerTripRepository @Inject constructor(
     }
 
     private fun demoTripId(routeId: String) = "demo-trip-$routeId"
+
+    private data class DemoPassengerLocationContext(
+        val selection: RouteSelection,
+        val details: RouteDetails,
+        val update: DemoLocationUpdate,
+    )
 }

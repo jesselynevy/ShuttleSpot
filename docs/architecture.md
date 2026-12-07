@@ -74,6 +74,8 @@ Use UUIDs. Model route assignments through `trips`; do not put mutable live-trip
 4. The app writes a Room cache after successful reads/realtime events.
 5. Offline actions go to the Room outbox. WorkManager retries when connected, and the server treats each idempotency key once.
 
+When `USE_DEMO_DATA=false` and `USE_DEMO_GPS=true`, the trip repository remains connected to Supabase while the location publisher simulates route movement. It stores local fixes for the driver UI and enqueues a Supabase location sample about once per second through the same idempotent Room outbox. The simulator holds at each stop until the driver advances the trip, which updates `trips.current_stop_sequence`. `USE_DEMO_DATA=true` keeps both trip mutations and simulated locations local.
+
 Live location is the best effort, not a guarantee. UI must expose stale/offline states instead of pretending data is live.
 
 ## Security and privacy

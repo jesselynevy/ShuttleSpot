@@ -38,6 +38,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.text.font.FontWeight
 import com.beg.shuttlespot.core.ui.components.PengumumanHomeCard
 import androidx.core.content.ContextCompat
+import com.beg.shuttlespot.BuildConfig
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.R
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
@@ -78,27 +79,32 @@ fun DriverHomeScreen(
     }
 
     val requestStartTrip: () -> Unit = {
-        val fineGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_FINE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        val coarseGranted = ContextCompat.checkSelfPermission(
-            context, Manifest.permission.ACCESS_COARSE_LOCATION,
-        ) == PackageManager.PERMISSION_GRANTED
-        val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
-            ContextCompat.checkSelfPermission(
-                context, Manifest.permission.POST_NOTIFICATIONS,
-            ) == PackageManager.PERMISSION_GRANTED
-
-        if ((fineGranted || coarseGranted) && notificationGranted) {
+        if (BuildConfig.USE_DEMO_DATA || BuildConfig.USE_DEMO_GPS) {
+            // Simulated GPS does not access device location or require a foreground service.
             viewModel.startTrip()
         } else {
-            permissionLauncher.launch(buildList {
-                if (!fineGranted) add(Manifest.permission.ACCESS_FINE_LOCATION)
-                if (!coarseGranted) add(Manifest.permission.ACCESS_COARSE_LOCATION)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
-                    add(Manifest.permission.POST_NOTIFICATIONS)
-                }
-            }.toTypedArray())
+            val fineGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_FINE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val coarseGranted = ContextCompat.checkSelfPermission(
+                context, Manifest.permission.ACCESS_COARSE_LOCATION,
+            ) == PackageManager.PERMISSION_GRANTED
+            val notificationGranted = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU ||
+                ContextCompat.checkSelfPermission(
+                    context, Manifest.permission.POST_NOTIFICATIONS,
+                ) == PackageManager.PERMISSION_GRANTED
+
+            if ((fineGranted || coarseGranted) && notificationGranted) {
+                viewModel.startTrip()
+            } else {
+                permissionLauncher.launch(buildList {
+                    if (!fineGranted) add(Manifest.permission.ACCESS_FINE_LOCATION)
+                    if (!coarseGranted) add(Manifest.permission.ACCESS_COARSE_LOCATION)
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !notificationGranted) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                }.toTypedArray())
+            }
         }
     }
 

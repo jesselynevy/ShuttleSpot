@@ -19,6 +19,7 @@ import com.beg.shuttlespot.data.remote.SupabaseRouteDataSource
 import com.beg.shuttlespot.data.remote.SupabaseRouteDataSourceImpl
 import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
 import com.beg.shuttlespot.data.remote.notifications.SupabaseNotificationRemoteDataSource
+import com.beg.shuttlespot.data.location.DemoLocationPublisher
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.AppThemeRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
@@ -64,7 +65,7 @@ abstract class RepositoryModule {
     abstract fun bindPassengerTripRepository(implementation: RoomPassengerTripRepository): PassengerTripRepository
 
     @Binds @Singleton
-    abstract fun bindAnnouncementRepository(implementation: PersistedAnnouncementRepository): AnnouncementRepository
+    abstract fun bindAnnouncementRepository(implementation: InMemoryAnnouncementRepository): AnnouncementRepository
 
     @Binds @Singleton
     abstract fun bindNotificationRepository(implementation: RoomNotificationRepository): NotificationRepository

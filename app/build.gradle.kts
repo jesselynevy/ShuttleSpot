@@ -52,6 +52,12 @@ android {
             "USE_DEMO_DATA",
             localValue("USE_DEMO_DATA").ifBlank { "true" },
         )
+
+        buildConfigField(
+            "boolean",
+            "USE_DEMO_GPS",
+            localValue("USE_DEMO_GPS").ifBlank { "false" },
+        )
     }
 
     buildTypes {

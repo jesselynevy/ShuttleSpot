@@ -65,7 +65,7 @@ abstract class RepositoryModule {
     abstract fun bindPassengerTripRepository(implementation: RoomPassengerTripRepository): PassengerTripRepository
 
     @Binds @Singleton
-    abstract fun bindAnnouncementRepository(implementation: InMemoryAnnouncementRepository): AnnouncementRepository
+    abstract fun bindAnnouncementRepository(implementation: PersistedAnnouncementRepository): AnnouncementRepository
 
     @Binds @Singleton
     abstract fun bindNotificationRepository(implementation: RoomNotificationRepository): NotificationRepository

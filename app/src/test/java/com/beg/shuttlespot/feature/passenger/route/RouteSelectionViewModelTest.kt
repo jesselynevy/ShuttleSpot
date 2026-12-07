@@ -67,4 +67,5 @@ private class FakeNotificationRepository : NotificationRepository {
     override suspend fun clear(profileId: String) = Unit
     override suspend fun updateRouteTopicSubscription(oldRouteId: String?, newRouteId: String) = Unit
     override suspend fun syncTokenWithActiveSession(fcmToken: String?, profileIdOverride: String?) = Unit
+    override suspend fun notifyRouteAnnouncement(routeId: String, title: String, body: String) = Unit
 }

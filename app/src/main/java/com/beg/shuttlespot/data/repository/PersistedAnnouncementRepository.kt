@@ -142,6 +142,9 @@ class PersistedAnnouncementRepository @Inject constructor(
         dao.upsertAnnouncements(listOf(cachedEntity))
         Log.d("AnnouncementRepo", "Saved announcement $id to Room DB for route $routeId")
 
+        // Remember it as our own, so the server push for it is not shown back to this driver.
+        notificationRepository.rememberOwnAnnouncement(id)
+
         // 2. Trigger push notification for users on this route
         notificationRepository.notifyRouteAnnouncement(
             routeId = routeId,

@@ -47,8 +47,17 @@ interface NotificationRepository {
     /** Leaves every route topic and the general topic, e.g. on sign-out. */
     suspend fun clearTopicSubscriptions() {}
 
-    /** True when an announcement push for [routeId] (null or blank = general) is meant for the signed-in passenger. */
-    suspend fun shouldShowAnnouncementPush(routeId: String?): Boolean = true
+    /**
+     * True when an announcement push is meant for the signed-in user: a passenger on that route, or a
+     * driver assigned to that route who did not write the announcement. Blank [routeId] = general.
+     */
+    suspend fun shouldShowAnnouncementPush(routeId: String?, announcementId: String? = null): Boolean = true
+
+    /** A driver's assigned route changed (or became known): follow that route's announcement topic. */
+    suspend fun updateDriverRoute(routeId: String?) {}
+
+    /** Remembers an announcement written on this phone, so its author is not pushed their own one. */
+    fun rememberOwnAnnouncement(announcementId: String) {}
 
     /** Turns announcement pushes on or off: updates FCM topics and the Supabase subscription. */
     suspend fun setAnnouncementsEnabled(enabled: Boolean) {}
@@ -107,14 +116,35 @@ class RoomNotificationRepository @Inject constructor(
         }
     }
 
-    override suspend fun shouldShowAnnouncementPush(routeId: String?): Boolean {
+    override suspend fun shouldShowAnnouncementPush(routeId: String?, announcementId: String?): Boolean {
         val session = dao.observeSession().firstOrNull() ?: return false
-        // Drivers write announcements; they are not the audience.
-        if (session.role.equals(UserRole.DRIVER.name, ignoreCase = true)) return false
+        val isDriver = session.role.equals(UserRole.DRIVER.name, ignoreCase = true)
+        // A driver is not pushed an announcement they wrote themselves.
+        if (isDriver && announcementId != null && announcementId in ownAnnouncementIds()) return false
         val target = SupabaseUuidMapper.toRemoteRouteUuid(routeId) ?: return routeId.isNullOrBlank()
-        val mine = SupabaseUuidMapper.toRemoteRouteUuid(dao.observeSelection(session.profileId).firstOrNull()?.routeId)
-        return target == mine
+        val myRoute = if (isDriver) prefs.getString(driverRouteKey(session.profileId), null)
+        else dao.observeSelection(session.profileId).firstOrNull()?.routeId
+        return target == SupabaseUuidMapper.toRemoteRouteUuid(myRoute)
     }
+
+    override suspend fun updateDriverRoute(routeId: String?) {
+        val session = dao.observeSession().firstOrNull() ?: return
+        if (!session.role.equals(UserRole.DRIVER.name, ignoreCase = true)) return
+        val uuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId) ?: return
+        prefs.edit().putString(driverRouteKey(session.profileId), uuid).apply()
+        // Follows the new route's topic and leaves every other route's (also after a route change).
+        applyTopicSubscriptions(uuid)
+        syncTokenWithActiveSession()
+    }
+
+    override fun rememberOwnAnnouncement(announcementId: String) {
+        val ids = (ownAnnouncementIds() + announcementId).toList().takeLast(50)
+        prefs.edit().putStringSet(KEY_OWN_ANNOUNCEMENTS, ids.toSet()).apply()
+    }
+
+    private fun ownAnnouncementIds(): Set<String> = prefs.getStringSet(KEY_OWN_ANNOUNCEMENTS, emptySet()).orEmpty()
+
+    private fun driverRouteKey(profileId: String) = "driver_route_$profileId"
 
     override fun observeNotifications(profileId: String): Flow<List<AppNotification>> =
         dao.observeNotifications(profileId).map { cached ->
@@ -168,10 +198,12 @@ class RoomNotificationRepository @Inject constructor(
             }
 
             val primarySelection = dao.observeSelection(profileId).firstOrNull()
+            // A passenger's route is the chosen one; a driver's is the assigned trip's route.
+            val activeRouteId = primarySelection?.routeId ?: prefs.getString(driverRouteKey(profileId), null)
             // Re-apply topics on every sync so a fresh install or new sign-in is subscribed again.
-            if (primarySelection != null) applyTopicSubscriptions(primarySelection.routeId)
-            // No chosen route means no route subscription (never default to another route).
-            val rawRouteId = primarySelection?.routeId
+            if (activeRouteId != null) applyTopicSubscriptions(activeRouteId)
+            // No route means no route subscription (never default to another route).
+            val rawRouteId = activeRouteId
             val routeId = SupabaseUuidMapper.toRemoteRouteUuid(rawRouteId) ?: rawRouteId
 
             val subscriptionDto = RemoteNotificationSubscriptionDto(
@@ -260,6 +292,7 @@ class RoomNotificationRepository @Inject constructor(
     private companion object {
         const val PREFS_NAME = "shuttlespot_prefs"
         const val KEY_ANNOUNCEMENTS_ENABLED = "announcement_push_enabled"
+        const val KEY_OWN_ANNOUNCEMENTS = "own_announcement_ids"
         /** Topic used by the send-announcement-push function for announcements without a route. */
         const val GENERAL_TOPIC = "announcements_all"
     }

@@ -61,7 +61,7 @@ class PushNotificationService : FirebaseMessagingService() {
         serviceScope.launch {
             // Last safety check: an announcement for another route is never shown.
             if (target == NotificationTarget.ANNOUNCEMENT &&
-                !notificationRepository.shouldShowAnnouncementPush(message.data["route_id"])
+                !notificationRepository.shouldShowAnnouncementPush(message.data["route_id"], message.data["announcement_id"])
             ) {
                 Log.d("PushNotificationService", "Ignored announcement push for another route")
                 return@launch

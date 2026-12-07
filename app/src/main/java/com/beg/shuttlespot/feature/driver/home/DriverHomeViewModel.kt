@@ -10,6 +10,7 @@ import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
 import com.beg.shuttlespot.data.repository.DriverLocationOutbox
+import com.beg.shuttlespot.data.repository.NotificationRepository
 import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -44,6 +45,7 @@ class DriverHomeViewModel @Inject constructor(
     private val routes: RouteRepository,
     private val announcementRepository: AnnouncementRepository,
     private val sessions: SessionRepository,
+    private val notifications: NotificationRepository,
 ) : ViewModel() {
     private val _state = MutableStateFlow<DriverHomeUiState>(DriverHomeUiState.Loading)
     val state: StateFlow<DriverHomeUiState> = _state.asStateFlow()
@@ -64,6 +66,13 @@ class DriverHomeViewModel @Inject constructor(
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
 
     init {
+        // Follow the push topic of the assigned route (and leave the old one if the route changes).
+        viewModelScope.launch {
+            state
+                .map { (it as? DriverHomeUiState.Ready)?.trip?.routeId }
+                .distinctUntilChanged()
+                .collect { routeId -> if (!routeId.isNullOrBlank()) runCatching { notifications.updateDriverRoute(routeId) } }
+        }
         viewModelScope.launch {
             sessions.observeSession().collectLatest { session ->
                 if (session?.role == UserRole.DRIVER && !session.mustChangePassword) loadTrip()

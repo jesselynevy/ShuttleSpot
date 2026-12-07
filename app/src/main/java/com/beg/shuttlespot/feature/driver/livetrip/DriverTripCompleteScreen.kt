@@ -90,7 +90,8 @@ fun DriverTripCompleteScreen(onReturnHome: () -> Unit) {
                 Card(
                     modifier = Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(
-                        containerColor = MaterialTheme.colorScheme.onPrimary,
+                        containerColor = MaterialTheme.colorScheme.surface,
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                     ),
                     border = BorderStroke(
                         width = 1.dp,
@@ -105,19 +106,22 @@ fun DriverTripCompleteScreen(onReturnHome: () -> Unit) {
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Icon(
-                            Icons.Outlined.DirectionsBus,
+                            imageVector = Icons.Outlined.DirectionsBus,
                             contentDescription = null,
                             modifier = Modifier.size(32.dp),
+                            tint = MaterialTheme.colorScheme.primary,
                         )
 
                         Column {
                             Text(
-                                "Belum ada jadwal trip berikutnya",
+                                text = "Belum ada jadwal trip berikutnya",
                                 fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
                             )
                             Text(
-                                "Kembali ke beranda untuk melihat penugasan.",
+                                text = "Kembali ke beranda untuk melihat penugasan.",
                                 style = MaterialTheme.typography.bodyMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
                         }
                     }
@@ -137,6 +141,6 @@ fun DriverTripCompleteScreen(onReturnHome: () -> Unit) {
 
 @Preview(showBackground = true)
 @Composable
-private fun DriverTripCompleteScreenPreview() {
+private fun DriverTripCompleteScreenPreview(darkTheme : Boolean = true) {
     ShuttleSpotTheme { DriverTripCompleteScreen(onReturnHome = {}) }
 }

@@ -11,6 +11,7 @@ import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.launch
 import java.util.UUID
 import javax.inject.Inject
@@ -52,6 +53,9 @@ class PushNotificationService : FirebaseMessagingService() {
         val targetStr = message.data["target"] ?: "NONE"
         val target = runCatching { NotificationTarget.valueOf(targetStr) }.getOrDefault(NotificationTarget.NONE)
 
+        // Respect the Profile setting in case a push arrives before the topic change takes effect.
+        if (target == NotificationTarget.ANNOUNCEMENT && !notificationRepository.announcementsEnabled.value) return
+
         val notificationId = message.messageId ?: UUID.randomUUID().toString()
 
         // 1. Show Android System Status Bar Notification
@@ -59,12 +63,17 @@ class PushNotificationService : FirebaseMessagingService() {
             title = title,
             body = body,
             target = target,
+            announcementId = message.data["announcement_id"],
         )
 
         // 2. Persist to Room Database so it displays in NotificationsTab offline
         serviceScope.launch {
-            val session = dao.observeSession()
-            val profileId = "default_user"
+            // Save under the signed-in user's id so it shows in their Notifications tab.
+            val profileId = dao.observeSession().firstOrNull()?.profileId
+            if (profileId.isNullOrBlank()) {
+                Log.w("PushNotificationService", "No signed-in user; notification not saved to inbox")
+                return@launch
+            }
 
             val entity = CachedNotificationEntity(
                 id = notificationId,

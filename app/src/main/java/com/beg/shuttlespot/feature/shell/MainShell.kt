@@ -31,7 +31,9 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 // Dependencies used by this file.
 import androidx.navigation.compose.rememberNavController
+import com.beg.shuttlespot.core.model.NotificationTarget
 import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.navigation.PassengerFlowRoute
 import com.beg.shuttlespot.core.ui.components.WaveBackground
 import com.beg.shuttlespot.core.ui.components.WaveStyle
 import com.beg.shuttlespot.core.ui.theme.CircularShape
@@ -102,7 +104,17 @@ fun MainShell(role: UserRole, rootNav: NavHostController) {
                 composable(MainRoute.ROUTES) {
                     RoutesTab(role, onSelectionSaved = { tabNav.navigateToTab(MainRoute.HOME) })
                 }
-                composable(MainRoute.NOTIFICATIONS) { NotificationsTab() }
+                composable(MainRoute.NOTIFICATIONS) {
+                    NotificationsTab(onOpenTarget = { target ->
+                        // Tracker and announcements are passenger-only screens.
+                        if (role != UserRole.PASSENGER) return@NotificationsTab
+                        when (target) {
+                            NotificationTarget.LIVE_TRIP -> rootNav.navigate(PassengerFlowRoute.LIVE_TRIP)
+                            NotificationTarget.ANNOUNCEMENT -> rootNav.navigate(PassengerFlowRoute.ANNOUNCEMENTS)
+                            NotificationTarget.NONE -> Unit
+                        }
+                    })
+                }
                 composable(MainRoute.PROFILE) { ProfileTab(role) }
             }
         }

@@ -4,6 +4,7 @@ import android.util.Log
 import com.beg.shuttlespot.data.remote.SupabaseUuidMapper
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.query.Order
 import javax.inject.Inject
 import javax.inject.Provider
 import javax.inject.Singleton
@@ -56,10 +57,16 @@ class SupabaseNotificationRemoteDataSource @Inject constructor(
             client.from("announcements")
                 .select {
                     if (remoteRouteId != null) {
+                        // This route's announcements plus general ones (no route).
                         filter {
-                            eq("route_id", remoteRouteId)
+                            or {
+                                eq("route_id", remoteRouteId)
+                                exact("route_id", null)
+                            }
                         }
                     }
+                    order("published_at", Order.DESCENDING)
+                    limit(50)
                 }
                 .decodeList<RemoteAnnouncementDto>()
         } catch (e: Exception) {

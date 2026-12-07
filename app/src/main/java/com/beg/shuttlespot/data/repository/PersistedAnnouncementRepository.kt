@@ -14,7 +14,9 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import java.time.Instant
+import java.time.OffsetDateTime
 import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -32,9 +34,10 @@ class PersistedAnnouncementRepository @Inject constructor(
             val profileId = session?.profileId ?: "default_user"
             dao.observeSelection(profileId).flatMapLatest { selection ->
                 val selectedRouteId = selection?.routeId ?: "bsd"
-                dao.observeAnnouncementsForRoute(selectedRouteId).map { cached ->
-                    cached.map { it.toDomain() }
-                }
+                dao.observeAnnouncementsForRoute(selectedRouteId)
+                    // Pull the latest announcements from Supabase each time the list is opened.
+                    .onStart { refreshFromRemote(selectedRouteId) }
+                    .map { cached -> cached.map { it.toDomain() } }
             }
         }
 
@@ -85,6 +88,41 @@ class PersistedAnnouncementRepository @Inject constructor(
             }
         }
     }
+
+    /** Copies the server's announcements for this route (and general ones) into Room. */
+    private suspend fun refreshFromRemote(selectedRouteId: String) {
+        if (!SupabaseConfig.isConfigured) return
+        runCatching {
+            val selectedUuid = SupabaseUuidMapper.toRemoteRouteUuid(selectedRouteId)
+            val remote = remoteDataSource.fetchAnnouncementsForRoute(selectedRouteId)
+            val entities = remote.mapNotNull { dto ->
+                val id = dto.id ?: return@mapNotNull null
+                val publishedAt = (dto.publishedAt ?: dto.createdAt)
+                    ?.let { parseTimestamp(it) }
+                    ?: System.currentTimeMillis()
+                CachedAnnouncementEntity(
+                    id = id,
+                    title = dto.title,
+                    body = dto.body,
+                    // Store under the local route id so observeAnnouncementsForRoute matches it.
+                    routeId = when {
+                        dto.routeId.isNullOrBlank() -> null
+                        dto.routeId == selectedUuid -> selectedRouteId
+                        else -> dto.routeId
+                    },
+                    publishedAtEpochMillis = publishedAt,
+                )
+            }
+            if (entities.isNotEmpty()) dao.upsertAnnouncements(entities)
+        }.onFailure { error ->
+            Log.w("AnnouncementRepo", "Failed to refresh announcements from Supabase", error)
+        }
+    }
+
+    // Supabase returns timestamps like 2026-12-07T04:00:00.123+00:00.
+    private fun parseTimestamp(value: String): Long? =
+        runCatching { OffsetDateTime.parse(value).toInstant().toEpochMilli() }.getOrNull()
+            ?: runCatching { Instant.parse(value).toEpochMilli() }.getOrNull()
 
     private fun CachedAnnouncementEntity.toDomain() = Announcement(
         id = id,

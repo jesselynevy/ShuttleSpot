@@ -16,6 +16,10 @@ class NotificationBuilder(private val context: Context) {
     companion object {
         const val CHANNEL_ID_ALERTS = "shuttlespot_alerts_channel"
         const val CHANNEL_NAME_ALERTS = "ShuttleSpot Alerts & Announcements"
+
+        /** Intent extras read by MainActivity to open the matching screen on tap. */
+        const val EXTRA_TARGET = "notification_target"
+        const val EXTRA_ANNOUNCEMENT_ID = "notification_announcement_id"
     }
 
     init {
@@ -42,10 +46,12 @@ class NotificationBuilder(private val context: Context) {
         title: String,
         body: String,
         target: NotificationTarget = NotificationTarget.NONE,
+        announcementId: String? = null,
     ) {
         val intent = Intent(context, MainActivity::class.java).apply {
             flags = Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
-            putExtra("notification_target", target.name)
+            putExtra(EXTRA_TARGET, target.name)
+            announcementId?.let { putExtra(EXTRA_ANNOUNCEMENT_ID, it) }
         }
 
         val pendingIntent = PendingIntent.getActivity(

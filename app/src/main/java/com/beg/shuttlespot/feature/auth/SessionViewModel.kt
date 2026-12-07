@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 
 // Defines the session ui state type.
@@ -31,10 +32,17 @@ class SessionViewModel @Inject constructor(
     private val notificationRepository: NotificationRepository,
 ) : ViewModel() {
     init {
-        viewModelScope.launch {
-            repository.restoreSession()
-            runCatching { notificationRepository.syncTokenWithActiveSession() }
+        // Many screens create a SessionViewModel; restore and sync only once per app start.
+        if (startupDone.compareAndSet(false, true)) {
+            viewModelScope.launch {
+                repository.restoreSession()
+                runCatching { notificationRepository.syncTokenWithActiveSession() }
+            }
         }
+    }
+
+    private companion object {
+        val startupDone = AtomicBoolean(false)
     }
 
     val state: StateFlow<SessionUiState> = repository.observeSession()

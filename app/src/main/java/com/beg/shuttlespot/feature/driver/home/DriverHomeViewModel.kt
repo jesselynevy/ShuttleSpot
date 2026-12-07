@@ -48,7 +48,11 @@ class DriverHomeViewModel @Inject constructor(
     private val _state = MutableStateFlow<DriverHomeUiState>(DriverHomeUiState.Loading)
     val state: StateFlow<DriverHomeUiState> = _state.asStateFlow()
 
-    val announcements: StateFlow<List<Announcement>> = announcementRepository.observeAnnouncements()
+    // A driver only sees announcements of the route of the assigned trip.
+    val announcements: StateFlow<List<Announcement>> = state
+        .map { (it as? DriverHomeUiState.Ready)?.trip?.routeId.orEmpty() }
+        .distinctUntilChanged()
+        .flatMapLatest { routeId -> announcementRepository.observeAnnouncementsForRoute(routeId) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     // Daftar halte + nama rute untuk trip yang sedang Ready. Dipakai Driver Home untuk
@@ -90,7 +94,11 @@ class DriverHomeViewModel @Inject constructor(
         onError: (String) -> Unit,
     ) {
         val currentReady = _state.value as? DriverHomeUiState.Ready
-        val routeId = currentReady?.trip?.routeId ?: "bsd"
+        val routeId = currentReady?.trip?.routeId
+        if (routeId.isNullOrBlank()) {
+            onError("Belum ada rute yang ditugaskan, pengumuman belum dapat dikirim.")
+            return
+        }
 
         viewModelScope.launch {
             try {

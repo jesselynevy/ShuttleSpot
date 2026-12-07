@@ -3,7 +3,6 @@ package com.beg.shuttlespot.data.remote.notifications
 import android.util.Log
 import com.beg.shuttlespot.data.remote.SupabaseUuidMapper
 import io.github.jan.supabase.SupabaseClient
-import kotlinx.coroutines.CancellationException
 import io.github.jan.supabase.postgrest.from
 import io.github.jan.supabase.postgrest.query.Order
 import javax.inject.Inject
@@ -31,8 +30,6 @@ class SupabaseNotificationRemoteDataSource @Inject constructor(
             )
             client.from("notification_subscriptions").upsert(sanitized)
             Log.d("NotificationRemote", "FCM token and route subscription updated on Supabase for profile: ${sanitized.profileId}")
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.w("NotificationRemote", "Failed to sync notification subscription with Supabase: ${e.message}")
         }
@@ -47,8 +44,6 @@ class SupabaseNotificationRemoteDataSource @Inject constructor(
             )
             client.from("announcements").insert(sanitized)
             Log.d("NotificationRemote", "Driver published announcement for route: ${sanitized.routeId}")
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.e("NotificationRemote", "Failed to publish driver announcement: ${e.message}", e)
             throw e
@@ -61,21 +56,22 @@ class SupabaseNotificationRemoteDataSource @Inject constructor(
             val remoteRouteId = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
             client.from("announcements")
                 .select {
-                    if (remoteRouteId != null) {
-                        // This route's announcements plus general ones (no route).
-                        filter {
+                    filter {
+                        if (remoteRouteId != null) {
+                            // This route's announcements plus general ones (no route).
                             or {
                                 eq("route_id", remoteRouteId)
                                 exact("route_id", null)
                             }
+                        } else {
+                            // No route chosen or assigned: general announcements only.
+                            exact("route_id", null)
                         }
                     }
                     order("published_at", Order.DESCENDING)
                     limit(50)
                 }
                 .decodeList<RemoteAnnouncementDto>()
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.w("NotificationRemote", "Failed to fetch announcements for route $routeId: ${e.message}")
             emptyList()
@@ -93,8 +89,6 @@ class SupabaseNotificationRemoteDataSource @Inject constructor(
                     }
                 }
             Log.d("NotificationRemote", "Deleted announcement $announcementId from Supabase")
-        } catch (e: CancellationException) {
-            throw e
         } catch (e: Exception) {
             Log.e("NotificationRemote", "Failed to delete announcement $announcementId: ${e.message}", e)
             throw e

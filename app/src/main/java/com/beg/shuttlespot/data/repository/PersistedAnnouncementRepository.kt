@@ -50,6 +50,8 @@ class PersistedAnnouncementRepository @Inject constructor(
         const val KEY_LAST_SEEN_PREFIX = "announcement_last_seen_"
         const val NOT_SET = -1L
         const val POLL_INTERVAL_MS = 30_000L
+        /** Marker for "no route chosen / assigned": only general announcements match. */
+        const val NO_ROUTE = ""
     }
 
     /** App-wide scope so a refresh is not cancelled when a screen or the session flow changes. */
@@ -65,28 +67,30 @@ class PersistedAnnouncementRepository @Inject constructor(
             .distinctUntilChanged()
             .flatMapLatest { (profileId, isDriver) ->
                 if (isDriver) {
-                    // Drivers see every announcement, so one they just published shows at once
-                    // whatever form its route id was saved in.
-                    combine(dao.observeAnnouncements(), dao.observeRoutes()) { cached, routes ->
-                        val routeNames = routes.associate { it.id to it.name }
-                        cached.map { it.toDomain("", routeNames) }
-                    }
+                    // A driver's route comes from the assigned trip, so callers use
+                    // observeAnnouncementsForRoute. Without a route only general ones show.
+                    observeForRoute(NO_ROUTE)
                 } else {
-                    dao.observeSelection(profileId).map { it?.routeId ?: "bsd" }.distinctUntilChanged().flatMapLatest { selectedRouteId ->
-                        combine(
-                            dao.observeAnnouncements(),
-                            dao.observeRoutes(),
-                            // While a screen shows announcements, check Supabase every 30 s for new ones.
-                            pollRemote(selectedRouteId),
-                        ) { cached, routes, _ ->
-                            val routeNames = routes.associate { it.id to it.name }
-                            cached
-                                .filter { matchesRoute(it.routeId, selectedRouteId) }
-                                .map { it.toDomain(selectedRouteId, routeNames) }
-                        }
-                    }
+                    // A passenger who has not chosen a route yet only sees general announcements.
+                    dao.observeSelection(profileId).map { it?.routeId ?: NO_ROUTE }.distinctUntilChanged()
+                        .flatMapLatest { selectedRouteId -> observeForRoute(selectedRouteId) }
                 }
             }
+
+    override fun observeAnnouncementsForRoute(routeId: String): Flow<List<Announcement>> = observeForRoute(routeId)
+
+    /** Announcements for exactly one route plus general ones, refreshed from Supabase every 30 s. */
+    private fun observeForRoute(selectedRouteId: String): Flow<List<Announcement>> =
+        combine(
+            dao.observeAnnouncements(),
+            dao.observeRoutes(),
+            pollRemote(selectedRouteId),
+        ) { cached, routes, _ ->
+            val routeNames = routes.associate { it.id to it.name }
+            cached
+                .filter { matchesRoute(it.routeId, selectedRouteId) }
+                .map { it.toDomain(selectedRouteId, routeNames) }
+        }
 
     /** Emits right away and then every [POLL_INTERVAL_MS], starting a background refresh each time. */
     private fun pollRemote(selectedRouteId: String): Flow<Unit> = flow {
@@ -119,6 +123,10 @@ class PersistedAnnouncementRepository @Inject constructor(
         title: String,
         body: String,
     ) {
+        // An announcement must belong to a real route. Never fall back to "general", or every
+        // passenger would receive it.
+        val routeUuid = SupabaseUuidMapper.toRemoteRouteUuid(routeId)
+            ?: throw IllegalArgumentException("Rute pengumuman tidak valid.")
         val id = UUID.randomUUID().toString()
         val now = System.currentTimeMillis()
         val nowIso = Instant.ofEpochMilli(now).toString()
@@ -128,7 +136,7 @@ class PersistedAnnouncementRepository @Inject constructor(
             id = id,
             title = title,
             body = body,
-            routeId = routeId,
+            routeId = routeUuid,
             publishedAtEpochMillis = now,
         )
         dao.upsertAnnouncements(listOf(cachedEntity))
@@ -147,7 +155,7 @@ class PersistedAnnouncementRepository @Inject constructor(
                 val dto = RemoteAnnouncementDto(
                     id = id,
                     authorId = SupabaseUuidMapper.toValidProfileUuidOrFallback(authorId),
-                    routeId = SupabaseUuidMapper.toRemoteRouteUuid(routeId),
+                    routeId = routeUuid,
                     title = title,
                     body = body,
                     publishedAt = nowIso,
@@ -192,7 +200,9 @@ class PersistedAnnouncementRepository @Inject constructor(
             if (entities.isNotEmpty()) dao.upsertAnnouncements(entities)
 
             if (!profileId.isNullOrBlank() && session.role.equals("PASSENGER", ignoreCase = true)) {
-                alertNewAnnouncements(profileId, entities, remote)
+                // Only this passenger's route (and general ones) may alert; never other routes.
+                val mine = entities.filter { matchesRoute(it.routeId, selectedRouteId) }
+                alertNewAnnouncements(profileId, mine, remote)
             }
         }.onFailure { error ->
             if (error is CancellationException) throw error
@@ -267,7 +277,7 @@ class PersistedAnnouncementRepository @Inject constructor(
             AnnouncementTag(
                 routeLabel(routeId, routeNames),
                 // Blue chip for the passenger's own route, green/purple for others.
-                if (routeId == selectedRouteId) AnnouncementTagKind.MainRoute else AnnouncementTagKind.Route,
+                if (!routeId.isNullOrBlank() && matchesRoute(routeId, selectedRouteId)) AnnouncementTagKind.MainRoute else AnnouncementTagKind.Route,
             ),
             AnnouncementTag("Penting", AnnouncementTagKind.General),
         ),

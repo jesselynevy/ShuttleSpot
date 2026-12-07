@@ -138,7 +138,8 @@ class RoomNotificationRepository @Inject constructor(
             val primarySelection = dao.observeSelection(profileId).firstOrNull()
             // Re-apply topics on every sync so a fresh install or new sign-in is subscribed again.
             if (primarySelection != null) applyTopicSubscriptions(primarySelection.routeId)
-            val rawRouteId = primarySelection?.routeId ?: "10000000-0000-0000-0000-000000000001"
+            // No chosen route means no route subscription (never default to another route).
+            val rawRouteId = primarySelection?.routeId
             val routeId = SupabaseUuidMapper.toRemoteRouteUuid(rawRouteId) ?: rawRouteId
 
             val subscriptionDto = RemoteNotificationSubscriptionDto(

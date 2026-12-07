@@ -56,7 +56,8 @@ class PushNotificationService : FirebaseMessagingService() {
         // Respect the Profile setting in case a push arrives before the topic change takes effect.
         if (target == NotificationTarget.ANNOUNCEMENT && !notificationRepository.announcementsEnabled.value) return
 
-        val notificationId = message.messageId ?: UUID.randomUUID().toString()
+        val announcementId = message.data["announcement_id"]
+        val notificationId = announcementId ?: message.messageId ?: UUID.randomUUID().toString()
 
         // 1. Show Android System Status Bar Notification
         NotificationBuilder(applicationContext).showNotification(

@@ -29,7 +29,7 @@ class InMemoryRouteRepositoryTest {
         val routes = repository.observeRoutes().first()
         val grogol = repository.observeRouteDetails("grogol_umn").first()
 
-        assertEquals(8, routes.size)
+        assertEquals(9, routes.size)
         assertEquals("05.25–05.47", grogol?.timetableEntries?.first()?.time)
         assertEquals("Grogol", grogol?.stops?.first()?.name)
     }

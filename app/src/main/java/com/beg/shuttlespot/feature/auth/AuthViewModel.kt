@@ -5,10 +5,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.R
 import com.beg.shuttlespot.core.common.Validation
-import com.beg.shuttlespot.core.model.AuthActionResult
 import com.beg.shuttlespot.core.model.AppSession
+import com.beg.shuttlespot.core.model.AuthActionResult
 import com.beg.shuttlespot.core.model.SignInResult
 import com.beg.shuttlespot.core.model.SignUpResult
+import com.beg.shuttlespot.data.repository.NotificationRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -32,6 +33,7 @@ data class AuthUiState(
 @HiltViewModel
 class AuthViewModel @Inject constructor(
     private val sessions: SessionRepository,
+    private val notificationRepository: NotificationRepository,
 ) : ViewModel() {
 
     private val _state = MutableStateFlow(AuthUiState())
@@ -174,9 +176,12 @@ class AuthViewModel @Inject constructor(
         viewModelScope.launch {
             _state.value = AuthUiState(loading = true)
             _state.value = when (val result = block()) {
-                is SignInResult.Success -> AuthUiState(
-                    signedInSession = result.session,
-                )
+                is SignInResult.Success -> {
+                    runCatching {
+                        notificationRepository.syncTokenWithActiveSession(profileIdOverride = result.session.profileId)
+                    }
+                    AuthUiState(signedInSession = result.session)
+                }
                 is SignInResult.Rejected -> AuthUiState(error = result.message)
             }
         }

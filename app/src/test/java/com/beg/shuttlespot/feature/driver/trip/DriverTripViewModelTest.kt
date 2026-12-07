@@ -1,5 +1,6 @@
 package com.beg.shuttlespot.feature.driver.trip
 
+import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.AppSession
 import com.beg.shuttlespot.core.model.AuthActionResult
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
@@ -8,10 +9,16 @@ import com.beg.shuttlespot.core.model.SignUpResult
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.LocationPublisher
+import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
+import com.beg.shuttlespot.data.remote.notifications.RemoteAnnouncementDto
+import com.beg.shuttlespot.data.remote.notifications.RemoteNotificationSubscriptionDto
+import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
+import com.beg.shuttlespot.data.repository.InMemoryAnnouncementRepository
+import com.beg.shuttlespot.data.repository.InMemoryRouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -41,6 +48,8 @@ class DriverTripViewModelTest {
         val viewModel = DriverTripViewModel(
             trips = FakeDriverTripRepository(null),
             locationPublisher = FakeLocationPublisher(),
+            routes = InMemoryRouteRepository(),
+            announcementRepository = InMemoryAnnouncementRepository(FakeNotificationRemoteDataSource()),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -55,6 +64,8 @@ class DriverTripViewModelTest {
         val viewModel = DriverTripViewModel(
             trips = repository,
             locationPublisher = location,
+            routes = InMemoryRouteRepository(),
+            announcementRepository = InMemoryAnnouncementRepository(FakeNotificationRemoteDataSource()),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -82,6 +93,8 @@ class DriverTripViewModelTest {
         val viewModel = DriverTripViewModel(
             trips = repository,
             locationPublisher = FakeLocationPublisher(),
+            routes = InMemoryRouteRepository(),
+            announcementRepository = InMemoryAnnouncementRepository(FakeNotificationRemoteDataSource()),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -105,6 +118,8 @@ class DriverTripViewModelTest {
         val viewModel = DriverTripViewModel(
             trips = repository,
             locationPublisher = FakeLocationPublisher(),
+            routes = InMemoryRouteRepository(),
+            announcementRepository = InMemoryAnnouncementRepository(FakeNotificationRemoteDataSource()),
             sessions = FakeSessionRepository(driverSession()),
         )
         advanceUntilIdle()
@@ -168,6 +183,14 @@ private class FakeDriverTripRepository(
         it.copy(status = TripLifecycle.COMPLETED)
     }
 
+    override suspend fun publishLocation(
+        tripId: String,
+        latitude: Double,
+        longitude: Double,
+        accuracyMeters: Float?,
+        capturedAtEpochMillis: Long,
+    ) = Unit
+
     private fun update(block: (DriverTripSnapshot) -> DriverTripSnapshot): DriverTripSnapshot {
         return block(requireNotNull(trip)).also { trip = it }
     }
@@ -204,4 +227,11 @@ private class FakeSessionRepository(
     override suspend fun updateDriverPassword(currentPassword: String, newPassword: String) =
         AuthActionResult.Success
     override suspend fun signOut() = Unit
+}
+
+private class FakeNotificationRemoteDataSource : NotificationRemoteDataSource {
+    override suspend fun upsertNotificationSubscription(subscription: RemoteNotificationSubscriptionDto) = Unit
+    override suspend fun publishAnnouncement(announcement: RemoteAnnouncementDto) = Unit
+    override suspend fun fetchAnnouncementsForRoute(routeId: String): List<RemoteAnnouncementDto> = emptyList()
+    override suspend fun deleteAnnouncement(announcementId: String) = Unit
 }

@@ -23,7 +23,7 @@ Source: [`docs/source-of-truth.md`](source-of-truth.md), curated from the team's
 | Passenger (student) | Know whether and when to go to the stop | Read routes, buses, ETAs, announcements; set route/stop; signal boarding intent |
 | Driver | Run an assigned trip and provide reliable status | Start/end trip, publish foreground location, progress stops, publish trip announcement |
 
-The driver Home and Live Trip screens are separated into their own feature packages and ViewModels. Live Trip presents the route map with a draggable bottom status sheet; stop arrival changes the ETA label to `Waktu berhenti`. Passenger counts, bus capacity, and punctuality remain placeholders until their operational data source is connected.
+The driver Home and Live Trip screens are separated into their own feature packages and ViewModels. Live Trip presents the route map with a draggable bottom status sheet; stop arrival changes the ETA label to `Waktu berhenti`. Confirmed boarding-intent counts are shown by trip and stop from Supabase; they indicate passenger intent, not verified boarding. Bus capacity and punctuality remain placeholders until their operational data sources are connected.
 | Admin/staff | Communicate and observe operations | Read fleet/trip state, create announcements, maintain route data |
 
 ## Core flow: passenger MVP

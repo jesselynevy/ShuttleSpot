@@ -46,6 +46,7 @@ For the current passenger-first milestone, the approved Flow ShuttleSpot documen
 - Session restoration refreshes Room from a valid Supabase session, clears a stale cached session when Supabase definitively reports no session, and retains the cache when the remote/profile lookup fails so an offline launch does not incorrectly sign the passenger out.
 - Driver accounts are created only through a local administrator command using the Supabase Admin API; the service-role key never enters Android. Drivers enter phone/password in the UI, while the auth adapter deterministically maps the normalized phone to a confirmed `@shuttlespot.internal` email alias. The real phone remains in `profiles.phone_e164`, and no SMS provider is required. Login reads role, active state, and the first-login password flag from `profiles`, with the non-secret flag cached in Room for process restoration.
 - Driver trip mutations use security-definer RPCs that derive the driver from `auth.uid()`, validate assignment and lifecycle transitions, and return an immutable trip snapshot. Direct authenticated updates to `trips` are revoked. Driver trip caching and Realtime remain deferred; foreground GPS publishing uses the Room outbox and WorkManager.
+- Driver confirmed boarding-intent counts are derived from `boarding_intents` per assigned trip and stop by the security-definer `get_stop_demand` RPC. Driver Home and Live Trip refresh these counts every five seconds while their screens are observed; the count represents confirmed intent, not verified boarding.
 
 ## Data model (initial)
 

@@ -50,6 +50,7 @@ fun DriverTripStatusSheet(
     onFinishTrip: () -> Unit,
     routeName: String = trip.routeId,
     routeDistance: String = "Belum tersedia",
+    confirmedPassengerCount: Int = trip.waitingPassengerCount,
     modifier: Modifier = Modifier,
 ) {
     val finalStopReached = trip.currentStopSequence >= trip.totalStops
@@ -91,7 +92,7 @@ fun DriverTripStatusSheet(
                             isAtNextStop = isAtNextStop,
                         )
                         if (isAtNextStop) {
-                            BoardedPassengerCountCard(passengerCount = 2)
+                            BoardedPassengerCountCard(passengerCount = confirmedPassengerCount)
                             AppButton(
                                 modifier = Modifier.fillMaxWidth(),
                                 text = "Berangkat ke halte berikutnya",
@@ -279,7 +280,7 @@ fun BoardedPassengerCountCard(
         verticalArrangement = Arrangement.spacedBy(8.dp),
     ) {
         Text(
-            text = "Penumpang naik di halte ini",
+            text = "Konfirmasi naik di halte ini",
             style = MaterialTheme.typography.titleMedium,
         )
 
@@ -315,7 +316,7 @@ fun BoardedPassengerCountCard(
                 )
 
                 Text(
-                    text = "Terdeteksi otomatis via\nkedekatan GPS",
+                    text = "Penumpang yang sudah konfirmasi\nmelalui aplikasi",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     textAlign = TextAlign.Center,

@@ -43,6 +43,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.R
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.Stop
+import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.core.ui.components.AvatarHeader
@@ -61,6 +62,7 @@ fun DriverHomeScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val routeDetails by viewModel.routeDetails.collectAsState()
+    val stopDemands by viewModel.stopDemands.collectAsState()
     val announcements by viewModel.announcements.collectAsState()
     val sessionState by sessionViewModel.state.collectAsState()
     val driverName = (sessionState as? SessionUiState.Ready)?.session?.displayName ?: "Driver"
@@ -153,7 +155,11 @@ fun DriverHomeScreen(
                 Text("Pantauan Perjalanan Anda", style = MaterialTheme.typography.titleSmall)
                 DriverBusStatusCard(
                     status = current.trip.status,
-                    stops = buildDriverStops(current.trip, routeDetails?.stops.orEmpty()),
+                    stops = buildDriverStops(
+                        trip = current.trip,
+                        stops = routeDetails?.stops.orEmpty(),
+                        demands = stopDemands,
+                    ),
                     nextStopName = current.trip.nextStopName,
                     eta = null,
                     startEnabled = !current.actionInProgress,
@@ -269,7 +275,11 @@ fun CreateAnnouncementDialog(
 }
 
 
-private fun buildDriverStops(trip: DriverTripSnapshot, stops: List<Stop>): List<DriverStopUi> =
+private fun buildDriverStops(
+    trip: DriverTripSnapshot,
+    stops: List<Stop>,
+    demands: List<StopPassengerDemand>,
+): List<DriverStopUi> =
     stops.sortedBy { it.sequence }.map { stop ->
         val stopState = when {
             trip.status == TripLifecycle.NOT_STARTED -> DriverStopState.UPCOMING
@@ -281,7 +291,8 @@ private fun buildDriverStops(trip: DriverTripSnapshot, stops: List<Stop>): List<
         DriverStopUi(
             name = stop.name,
             scheduledTime = stop.scheduledTime ?: "-",
-            passengerCount = if (stopState == DriverStopState.CURRENT) trip.waitingPassengerCount else 0,
+            passengerCount = demands.firstOrNull { it.stopId == stop.id }?.confirmedPassengerCount
+                ?: if (stop.sequence == trip.currentStopSequence + 1) trip.waitingPassengerCount else 0,
             state = stopState,
         )
     }

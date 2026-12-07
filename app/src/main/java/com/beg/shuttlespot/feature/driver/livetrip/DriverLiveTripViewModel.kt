@@ -5,6 +5,8 @@ import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.DriverRouteMapState
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.GeoPoint
+import com.beg.shuttlespot.core.model.StopPassengerDemand
+import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.DriverLocationStore
 import com.beg.shuttlespot.data.location.LocationPublisher
@@ -15,6 +17,7 @@ import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -23,6 +26,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -54,6 +58,24 @@ class DriverLiveTripViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { routeId -> routeId?.let(routes::observeRouteDetails) ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    val stopDemands: StateFlow<List<StopPassengerDemand>> = state
+        .map {
+            (it as? DriverLiveTripUiState.Ready)?.trip
+                ?.takeIf { trip -> trip.status == TripLifecycle.ACTIVE }
+                ?.tripId
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { tripId ->
+            if (tripId == null) flowOf(emptyList())
+            else flow {
+                while (true) {
+                    emit(runCatching { trips.getStopDemand(tripId) }.getOrDefault(emptyList()))
+                    delay(STOP_DEMAND_REFRESH_MILLIS)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     val mapState: StateFlow<DriverRouteMapState> = combine(routeDetails, state, locations.latest) { details, tripState, location ->
         val trip = (tripState as? DriverLiveTripUiState.Ready)?.trip
@@ -125,5 +147,6 @@ class DriverLiveTripViewModel @Inject constructor(
 
     private companion object {
         const val ARRIVAL_RADIUS_METERS = 40.0
+        const val STOP_DEMAND_REFRESH_MILLIS = 5_000L
     }
 }

@@ -59,6 +59,14 @@ data class DriverTripSnapshot(
     val waitingPassengerCount: Int
 )
 
+/** Number of confirmed boarding intents for one stop on a specific trip. */
+data class StopPassengerDemand(
+    val stopId: String,
+    val stopSequence: Int,
+    val stopName: String,
+    val confirmedPassengerCount: Int,
+)
+
 // defines the state of the current driver's live trip
 data class DriverRouteMapState(
     val routeName: String = "",

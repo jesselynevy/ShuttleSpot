@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.RouteDetails
+import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
@@ -14,6 +15,7 @@ import com.beg.shuttlespot.data.repository.RouteRepository
 import com.beg.shuttlespot.data.repository.SessionRepository
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,6 +24,7 @@ import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
@@ -58,6 +61,24 @@ class DriverHomeViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { routeId -> routeId?.let(routes::observeRouteDetails) ?: flowOf(null) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), null)
+
+    val stopDemands: StateFlow<List<StopPassengerDemand>> = state
+        .map {
+            (it as? DriverHomeUiState.Ready)?.trip
+                ?.takeIf { trip -> trip.status == com.beg.shuttlespot.core.model.TripLifecycle.ACTIVE }
+                ?.tripId
+        }
+        .distinctUntilChanged()
+        .flatMapLatest { tripId ->
+            if (tripId == null) flowOf(emptyList())
+            else flow {
+                while (true) {
+                    emit(runCatching { trips.getStopDemand(tripId) }.getOrDefault(emptyList()))
+                    delay(STOP_DEMAND_REFRESH_MILLIS)
+                }
+            }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
 
     init {
         viewModelScope.launch {
@@ -130,5 +151,9 @@ class DriverHomeViewModel @Inject constructor(
                 DriverHomeUiState.Error(error.message ?: "Perjalanan belum dapat diperbarui.")
             }
         }
+    }
+
+    private companion object {
+        const val STOP_DEMAND_REFRESH_MILLIS = 5_000L
     }
 }

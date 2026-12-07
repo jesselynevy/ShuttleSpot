@@ -61,6 +61,7 @@ fun DriverLiveTripScreen(
 ) {
     val state by viewModel.state.collectAsState()
     val mapState by viewModel.mapState.collectAsState()
+    val stopDemands by viewModel.stopDemands.collectAsState()
     val ready = state as? DriverLiveTripUiState.Ready
 
     LaunchedEffect(ready?.trip?.status) {
@@ -77,6 +78,7 @@ fun DriverLiveTripScreen(
         onAdvanceStop = viewModel::advanceStop,
         onFinishTrip = viewModel::finishTrip,
         showMap = true,
+        stopDemands = stopDemands,
     )
 }
 
@@ -93,6 +95,7 @@ private fun DriverLiveTripContent(
     onFinishTrip: () -> Unit,
     showMap : Boolean, // for preview needs
     noticeMessage: String? = null,
+    stopDemands: List<com.beg.shuttlespot.core.model.StopPassengerDemand> = emptyList(),
 ) {
     val sheetState = rememberStandardBottomSheetState(
         initialValue = SheetValue.PartiallyExpanded,
@@ -119,6 +122,9 @@ private fun DriverLiveTripContent(
                         onFinishTrip = onFinishTrip,
                         routeName = mapState.routeName.ifBlank { trip.routeId },
                         routeDistance = mapState.path.routeDistanceLabel(),
+                        confirmedPassengerCount = stopDemands.firstOrNull {
+                            it.stopSequence == trip.currentStopSequence + 1
+                        }?.confirmedPassengerCount ?: trip.waitingPassengerCount,
                         modifier = Modifier.navigationBarsPadding(),
                     )
                 }

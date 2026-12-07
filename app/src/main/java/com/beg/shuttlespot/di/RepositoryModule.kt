@@ -8,7 +8,7 @@ import com.beg.shuttlespot.data.demo.DemoRouteDataSource
 import com.beg.shuttlespot.data.demo.StaticDemoRouteDataSource
 import com.beg.shuttlespot.data.location.FusedLocationPublisher
 import com.beg.shuttlespot.data.location.LocationPublisher
-import com.beg.shuttlespot.data.location.NoOpLocationPublisher
+import com.beg.shuttlespot.data.location.DemoLocationPublisher
 import com.beg.shuttlespot.data.remote.PassengerMutationRemote
 import com.beg.shuttlespot.data.remote.SupabaseAuthDataSource
 import com.beg.shuttlespot.data.remote.SupabaseAuthDataSourceImpl
@@ -19,7 +19,6 @@ import com.beg.shuttlespot.data.remote.SupabaseRouteDataSource
 import com.beg.shuttlespot.data.remote.SupabaseRouteDataSourceImpl
 import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
 import com.beg.shuttlespot.data.remote.notifications.SupabaseNotificationRemoteDataSource
-import com.beg.shuttlespot.data.location.DemoLocationPublisher
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.AppThemeRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
@@ -108,8 +107,12 @@ abstract class RepositoryModule {
         @Provides
         @Singleton
         fun provideLocationPublisher(
-            demo: NoOpLocationPublisher,
+            demo: DemoLocationPublisher,
             real: FusedLocationPublisher,
-        ): LocationPublisher = if (BuildConfig.USE_DEMO_DATA) demo else real
+        ): LocationPublisher = if (BuildConfig.USE_DEMO_DATA || BuildConfig.USE_DEMO_GPS) {
+            demo
+        } else {
+            real
+        }
     }
 }

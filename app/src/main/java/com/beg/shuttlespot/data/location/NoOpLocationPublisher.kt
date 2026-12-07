@@ -6,7 +6,7 @@ package com.beg.shuttlespot.data.location
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Demo adapter. The driver feature replaces this with a foreground-service adapter. */
+/** Inert adapter retained for explicit no-location wiring; demo builds use [DemoLocationPublisher]. */
 @Singleton
 // Defines the no op location publisher type.
 class NoOpLocationPublisher @Inject constructor() : LocationPublisher {

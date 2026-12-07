@@ -58,8 +58,11 @@ class DriverLiveTripViewModel @Inject constructor(
     val mapState: StateFlow<DriverRouteMapState> = combine(routeDetails, state, locations.latest) { details, tripState, location ->
         val trip = (tripState as? DriverLiveTripUiState.Ready)?.trip
         val finalStopReached = trip != null && trip.currentStopSequence >= trip.totalStops
-        val targetStopName = if (finalStopReached) trip?.currentStopName else trip?.nextStopName
-        val targetStop = details?.stops?.firstOrNull { it.name == targetStopName }
+
+        val targetStopSequence = trip?.let {
+            if (finalStopReached) it.currentStopSequence else it.currentStopSequence + 1
+        }
+        val targetStop = details?.stops?.firstOrNull { it.sequence == targetStopSequence }
         val atTargetStop =
             location != null &&
                     targetStop?.latitude != null &&

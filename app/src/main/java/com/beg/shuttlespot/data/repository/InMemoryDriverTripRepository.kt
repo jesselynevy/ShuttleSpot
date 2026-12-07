@@ -13,9 +13,9 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
         vehicleLabel = "D 8801 VBN",
         status = TripLifecycle.NOT_STARTED,
         currentStopName = null,
-        nextStopName = "Halte BSD",
+        nextStopName = DEMO_STOPS.first(),
         currentStopSequence = 0,
-        totalStops = 3,
+        totalStops = DEMO_STOPS.size,
         waitingPassengerCount = 2,
     )
 
@@ -24,8 +24,10 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
     override suspend fun startTrip(tripId: String): DriverTripSnapshot = update {
         it.copy(
             status = TripLifecycle.ACTIVE,
-            currentStopName = "Halte BSD",
-            nextStopName = "Summarecon Mall Serpong",
+            currentStopName = DEMO_STOPS.first(),
+            nextStopName = DEMO_STOPS.getOrNull(1),
+            currentStopSequence = 1,
+            totalStops = DEMO_STOPS.size,
         )
     }
 
@@ -34,12 +36,8 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
             .coerceAtMost(current.totalStops)
         current.copy(
             currentStopSequence = nextSequence,
-            currentStopName = current.nextStopName,
-            nextStopName = if (nextSequence >= current.totalStops) {
-                null
-            } else {
-                "Universitas Multimedia Nusantara"
-            },
+            currentStopName = DEMO_STOPS.getOrNull(nextSequence - 1) ?: current.currentStopName,
+            nextStopName = DEMO_STOPS.getOrNull(nextSequence),
         )
     }
 
@@ -54,6 +52,7 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
         trip = updated
         return updated
     }
+
     override suspend fun publishLocation(
         tripId: String,
         latitude: Double,
@@ -62,5 +61,19 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
         capturedAtEpochMillis: Long,
     ) {
         android.util.Log.d("DriverTrip", "publishLocation(demo) trip=$tripId lat=$latitude lng=$longitude")
+    }
+
+    private companion object {
+        val DEMO_STOPS = listOf(
+            "Halte Pasar Modern BSD",
+            "Halte Seberang Telkom",
+            "Halte depan Mall WTC Villa Melati Mas",
+            "Halte Assobirin",
+            "Halte Bundaran Alam Sutera",
+            "Gerbang Gading Serpong",
+            "Paramount",
+            "Dormitory",
+            "UMN",
+        )
     }
 }

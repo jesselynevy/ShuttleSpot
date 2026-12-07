@@ -46,6 +46,8 @@ Selecting `Supir Bus` opens phone/password login for an administrator-provisione
 The driver sign-in screen shows the Indonesia `+62` phone prefix, password field, bottom login action, and an admin-help explanation for drivers without an account.
 The first-login password-change screen aligns its heading and centered guidance with driver sign-in and keeps the save action visible at the bottom.
 
+With `USE_DEMO_DATA=true`, driver trips and simulated GPS remain local and do not write to Supabase. To exercise the connected backend with simulated movement, set `USE_DEMO_DATA=false` and `USE_DEMO_GPS=true`: trip start/stop/finish use the assigned Supabase trip RPCs, and simulated GPS fixes update the driver map locally and enqueue a location sample for Supabase about once per second. The simulator waits at each stop until the driver advances the trip. The outbox applies the normal retry and idempotency flow; the simulator does not request device location.
+
 ## Core flow: driver MVP
 
 1. The driver signs in with an administrator-provisioned phone/password account and replaces the temporary password on first login.

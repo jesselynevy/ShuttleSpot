@@ -348,7 +348,7 @@ fun DriverTripStatusSheetPreview() {
         Column(modifier = Modifier.padding(16.dp)) {
             DriverTripStatusSheet(
                 trip = previewTrip,
-                isAtNextStop = false,
+                isAtNextStop = true,
                 actionInProgress = false,
                 onAdvanceStop = {},
                 onFinishTrip = {},

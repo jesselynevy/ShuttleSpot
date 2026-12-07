@@ -13,7 +13,10 @@ import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSourc
 import com.beg.shuttlespot.data.remote.notifications.RemoteNotificationSubscriptionDto
 import com.google.firebase.messaging.FirebaseMessaging
 import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -76,6 +79,7 @@ class RoomNotificationRepository @Inject constructor(
                 else fcm.unsubscribeFromTopic(topic).await()
             }
         }.onFailure {
+            if (it is CancellationException) throw it
             Log.e("NotificationRepo", "Failed to update topic subscriptions", it)
         }
     }
@@ -107,11 +111,20 @@ class RoomNotificationRepository @Inject constructor(
                 Log.d("NotificationRepo", "Subscribed to topic: $newTopic")
             }
         }.onFailure {
+            if (it is CancellationException) throw it
             Log.e("NotificationRepo", "Failed to update route topic subscription", it)
         }
     }
 
+    /** Serialises token syncs and remembers the last one sent, so identical syncs are skipped. */
+    private val syncMutex = Mutex()
+    @Volatile private var lastSyncedKey: String? = null
+
     override suspend fun syncTokenWithActiveSession(fcmToken: String?, profileIdOverride: String?) {
+        syncMutex.withLock { syncTokenLocked(fcmToken, profileIdOverride) }
+    }
+
+    private suspend fun syncTokenLocked(fcmToken: String?, profileIdOverride: String?) {
         runCatching {
             val token = fcmToken ?: FirebaseMessaging.getInstance().token.await()
             val session = dao.observeSession().firstOrNull()
@@ -134,9 +147,14 @@ class RoomNotificationRepository @Inject constructor(
                 fcmToken = token,
                 preferences = if (_announcementsEnabled.value) "all" else "none",
             )
+            // Several screens ask for a sync at start-up; send it only when something changed.
+            val key = "$profileId|$routeId|$token|${subscriptionDto.preferences}"
+            if (key == lastSyncedKey) return@runCatching
             remoteDataSource.upsertNotificationSubscription(subscriptionDto)
-            Log.d("NotificationRepo", "Synced FCM token and route subscription to Supabase for $profileId: $token")
+            lastSyncedKey = key
+            Log.d("NotificationRepo", "Synced FCM token and route subscription to Supabase for $profileId")
         }.onFailure {
+            if (it is CancellationException) throw it
             Log.e("NotificationRepo", "Failed to get/sync FCM token", it)
         }
     }
@@ -201,6 +219,7 @@ class RoomNotificationRepository @Inject constructor(
                 Log.d("NotificationRepo", "Notified and persisted announcement push $notificationId for route $routeId")
             }
         }.onFailure {
+            if (it is CancellationException) throw it
             Log.e("NotificationRepo", "Failed to notify route announcement", it)
         }
     }

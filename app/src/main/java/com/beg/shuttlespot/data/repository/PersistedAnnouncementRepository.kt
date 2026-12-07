@@ -1,5 +1,6 @@
 package com.beg.shuttlespot.data.repository
 
+import android.content.Context
 import android.util.Log
 import com.beg.shuttlespot.core.config.SupabaseConfig
 import com.beg.shuttlespot.core.model.Announcement
@@ -10,7 +11,16 @@ import com.beg.shuttlespot.data.local.ShuttleSpotDao
 import com.beg.shuttlespot.data.remote.SupabaseUuidMapper
 import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
 import com.beg.shuttlespot.data.remote.notifications.RemoteAnnouncementDto
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.combine
@@ -26,20 +36,33 @@ import javax.inject.Singleton
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 class PersistedAnnouncementRepository @Inject constructor(
+    @param:ApplicationContext context: Context,
     private val dao: ShuttleSpotDao,
     private val remoteDataSource: NotificationRemoteDataSource,
     private val notificationRepository: NotificationRepository,
 ) : AnnouncementRepository {
 
+    private val prefs = context.getSharedPreferences("shuttlespot_prefs", Context.MODE_PRIVATE)
+
+    private companion object {
+        const val KEY_LAST_SEEN_PREFIX = "announcement_last_seen_"
+        const val NOT_SET = -1L
+    }
+
+    /** App-wide scope so a refresh is not cancelled when a screen or the session flow changes. */
+    private val refreshScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    /** One refresh at a time, so two screens opening together cannot alert twice. */
+    private val refreshMutex = Mutex()
+
     override fun observeAnnouncements(): Flow<List<Announcement>> =
-        dao.observeSession().flatMapLatest { session ->
-            val profileId = session?.profileId ?: "default_user"
-            dao.observeSelection(profileId).flatMapLatest { selection ->
-                val selectedRouteId = selection?.routeId ?: "bsd"
+        // Only react when the user or the route actually changes, not on every session save.
+        dao.observeSession().map { it?.profileId ?: "default_user" }.distinctUntilChanged().flatMapLatest { profileId ->
+            dao.observeSelection(profileId).map { it?.routeId ?: "bsd" }.distinctUntilChanged().flatMapLatest { selectedRouteId ->
                 combine(
                     dao.observeAnnouncementsForRoute(selectedRouteId)
                         // Pull the latest announcements from Supabase each time the list is opened.
-                        .onStart { refreshFromRemote(selectedRouteId) },
+                        .onStart { refreshScope.launch { refreshFromRemote(selectedRouteId) } },
                     dao.observeRoutes(),
                 ) { cached, routes ->
                     val routeNames = routes.associate { it.id to it.name }
@@ -91,14 +114,15 @@ class PersistedAnnouncementRepository @Inject constructor(
                 remoteDataSource.publishAnnouncement(dto)
                 Log.d("AnnouncementRepo", "Successfully published announcement $id to Supabase announcements table")
             }.onFailure { error ->
+                if (error is CancellationException) throw error
                 Log.e("AnnouncementRepo", "Failed to sync announcement $id to Supabase", error)
             }
         }
     }
 
     /** Copies the server's announcements for this route (and general ones) into Room. */
-    private suspend fun refreshFromRemote(selectedRouteId: String) {
-        if (!SupabaseConfig.isConfigured) return
+    private suspend fun refreshFromRemote(selectedRouteId: String) = refreshMutex.withLock {
+        if (!SupabaseConfig.isConfigured) return@withLock
         runCatching {
             val session = dao.observeSession().firstOrNull()
             val profileId = session?.profileId
@@ -109,18 +133,6 @@ class PersistedAnnouncementRepository @Inject constructor(
                 val publishedAt = (dto.publishedAt ?: dto.createdAt)
                     ?.let { parseTimestamp(it) }
                     ?: System.currentTimeMillis()
-
-                // If passenger hasn't received a push notification for this remote announcement yet, notify them now.
-                if (!profileId.isNullOrBlank() && session.role.equals("PASSENGER", ignoreCase = true)) {
-                    val existingNotification = dao.getNotificationById(profileId, id)
-                    if (existingNotification == null) {
-                        notificationRepository.notifyRouteAnnouncement(
-                            routeId = dto.routeId ?: selectedRouteId,
-                            title = dto.title,
-                            body = dto.body,
-                        )
-                    }
-                }
 
                 CachedAnnouncementEntity(
                     id = id,
@@ -136,8 +148,52 @@ class PersistedAnnouncementRepository @Inject constructor(
                 )
             }
             if (entities.isNotEmpty()) dao.upsertAnnouncements(entities)
+
+            if (!profileId.isNullOrBlank() && session.role.equals("PASSENGER", ignoreCase = true)) {
+                alertNewAnnouncements(profileId, entities, remote)
+            }
         }.onFailure { error ->
+            if (error is CancellationException) throw error
             Log.w("AnnouncementRepo", "Failed to refresh announcements from Supabase", error)
+        }
+    }
+
+    /**
+     * Alerts only for announcements published after the last one this passenger has seen.
+     * The first sync on a device just records the newest timestamp, so old announcements never pop up.
+     * If several arrived while the app was closed, only the newest shows a status-bar notification;
+     * the others are added to the Notifications tab quietly.
+     */
+    private suspend fun alertNewAnnouncements(
+        profileId: String,
+        entities: List<CachedAnnouncementEntity>,
+        remote: List<RemoteAnnouncementDto>,
+    ) {
+        val key = KEY_LAST_SEEN_PREFIX + profileId
+        val lastSeen = prefs.getLong(key, NOT_SET)
+        val newestPublishedAt = entities.maxOfOrNull { it.publishedAtEpochMillis }
+
+        if (lastSeen == NOT_SET) {
+            prefs.edit().putLong(key, newestPublishedAt ?: System.currentTimeMillis()).apply()
+            return
+        }
+
+        val fresh = entities
+            .filter { it.publishedAtEpochMillis > lastSeen }
+            .sortedByDescending { it.publishedAtEpochMillis }
+        fresh.forEachIndexed { index, entity ->
+            val dto = remote.firstOrNull { it.id == entity.id }
+            notificationRepository.notifyRouteAnnouncement(
+                // Same id as the announcement, so a push for it (or a later sync) is not shown twice.
+                id = entity.id,
+                routeId = dto?.routeId ?: entity.routeId.orEmpty(),
+                title = entity.title,
+                body = entity.body,
+                showStatusBarNotification = index == 0,
+            )
+        }
+        if (newestPublishedAt != null && newestPublishedAt > lastSeen) {
+            prefs.edit().putLong(key, newestPublishedAt).apply()
         }
     }
 

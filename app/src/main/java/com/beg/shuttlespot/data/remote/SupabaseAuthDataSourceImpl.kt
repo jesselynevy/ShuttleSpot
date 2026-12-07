@@ -56,6 +56,10 @@ class SupabaseAuthDataSourceImpl @Inject constructor(
         }
 
     override suspend fun currentSession(): AppSession? {
+        // On a cold start Supabase Auth loads the saved session from storage in the background.
+        // Reading it before that finishes returns null, which made the app treat the user as
+        // signed out and clear the saved login. Wait for the load to finish first.
+        client.auth.awaitInitialization()
         val user = client.auth.currentSessionOrNull()?.user
             ?: return null
 

@@ -24,7 +24,12 @@ class InMemoryPassengerTripRepositoryTest {
     }
 
     @Test fun active_trip_is_available_only_for_its_selected_route() = runBlocking {
-        val repository = InMemoryPassengerTripRepository(InMemoryRouteRepository())
+        // The demo trip only exists once a primary route is selected. Without this,
+        // filterNotNull().first() below waits forever and the test run never finishes.
+        val routes = InMemoryRouteRepository().apply {
+            savePrimaryRoute("bsd_umn", "bsd_umn_1", "bsd_umn_9")
+        }
+        val repository = InMemoryPassengerTripRepository(routes)
 
         assertEquals("bsd_umn", repository.observeActiveTrip("bsd_umn").filterNotNull().first().routeId)
         assertNull(repository.observeActiveTrip("grogol_umn").first())

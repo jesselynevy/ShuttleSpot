@@ -54,7 +54,7 @@ class DriverHomeViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun `driver without assignment sees empty state`() = runTest {
+    fun driverWithoutAssignmentSeesEmptyState() = runTest {
         val viewModel = DriverHomeViewModel(
             trips = FakeDriverTripRepository(null),
             locationPublisher = FakeLocationPublisher(),
@@ -65,6 +65,7 @@ class DriverHomeViewModelTest {
                 FakeNotificationRepository(),
             ),
             sessions = FakeSessionRepository(driverSession()),
+            notifications = FakeNotificationRepository(),
         )
         advanceUntilIdle()
 
@@ -72,7 +73,7 @@ class DriverHomeViewModelTest {
     }
 
     @Test
-    fun `start advance and finish update state and location boundary`() = runTest {
+    fun startAdvanceAndFinishUpdateStateAndLocationBoundary() = runTest {
         val repository = FakeDriverTripRepository(snapshot())
         val location = FakeLocationPublisher()
         val viewModel = DriverHomeViewModel(
@@ -85,6 +86,7 @@ class DriverHomeViewModelTest {
                 FakeNotificationRepository(),
             ),
             sessions = FakeSessionRepository(driverSession()),
+            notifications = FakeNotificationRepository(),
         )
         advanceUntilIdle()
 
@@ -104,7 +106,7 @@ class DriverHomeViewModelTest {
     }
 
     @Test
-    fun `repository failure becomes retryable error state`() = runTest {
+    fun repositoryFailureBecomesRetryableErrorState() = runTest {
         val repository = FakeDriverTripRepository(snapshot()).apply {
             loadError = IllegalStateException("Jaringan belum tersedia.")
         }
@@ -118,6 +120,7 @@ class DriverHomeViewModelTest {
                 FakeNotificationRepository(),
             ),
             sessions = FakeSessionRepository(driverSession()),
+            notifications = FakeNotificationRepository(),
         )
         advanceUntilIdle()
 
@@ -133,7 +136,7 @@ class DriverHomeViewModelTest {
     }
 
     @Test
-    fun `second start is ignored while the first action is running`() = runTest {
+    fun secondStartIsIgnoredWhileFirstActionIsRunning() = runTest {
         val repository = FakeDriverTripRepository(snapshot()).apply {
             startGate = CompletableDeferred()
         }
@@ -147,6 +150,7 @@ class DriverHomeViewModelTest {
                 FakeNotificationRepository(),
             ),
             sessions = FakeSessionRepository(driverSession()),
+            notifications = FakeNotificationRepository(),
         )
         advanceUntilIdle()
 

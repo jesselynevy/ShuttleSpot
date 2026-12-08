@@ -44,7 +44,8 @@ import com.beg.shuttlespot.navigation.navigateToTab
 import com.beg.shuttlespot.navigation.tabsFor
 
 /**
- * Shell dengan 4 tab yang sama untuk semua role. Isi tab ditentukan per role di file *Tab.
+ * Shell utama. Daftar tab per role dari [tabsFor] (penumpang 4 tab, driver 3 tab tanpa Rute).
+ * Isi tab ditentukan per role di file *Tab.
  * [rootNav] dipakai untuk layar layar-penuh di luar shell; [tabNav] hanya untuk pindah antar tab.
  */
 @Composable

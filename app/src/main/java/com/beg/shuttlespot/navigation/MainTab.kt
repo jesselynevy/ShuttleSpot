@@ -33,9 +33,13 @@ private val defaultTabs = listOf(
     TabSpec(MainTab.Profile, "Profil", Icons.Default.Person),
 )
 
+/** Driver tidak punya tab Rute: hanya Beranda, Notifikasi, dan Profil. */
+private val driverTabs = defaultTabs.filter { it.tab != MainTab.Routes }
+
 // Handles the tabs for responsibility.
 fun tabsFor(role: UserRole): List<TabSpec> = when (role) {
-    UserRole.PASSENGER, UserRole.DRIVER -> defaultTabs
+    UserRole.PASSENGER -> defaultTabs
+    UserRole.DRIVER -> driverTabs
     // UserRole.ADMIN -> defaultTabs
 }
 

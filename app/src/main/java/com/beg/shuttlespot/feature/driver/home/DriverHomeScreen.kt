@@ -32,6 +32,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -42,15 +43,20 @@ import com.beg.shuttlespot.BuildConfig
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import com.beg.shuttlespot.R
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
+import com.beg.shuttlespot.core.model.Route
 import com.beg.shuttlespot.core.model.Stop
 import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.core.model.Vehicle
+import com.beg.shuttlespot.core.ui.components.AppButton
 import com.beg.shuttlespot.core.ui.components.AvatarHeader
+import com.beg.shuttlespot.core.ui.components.ButtonVariant
 import com.beg.shuttlespot.core.ui.components.DriverBusStatusCard
 import com.beg.shuttlespot.core.ui.components.DriverStopState
 import com.beg.shuttlespot.core.ui.components.DriverStopUi
 import com.beg.shuttlespot.core.ui.components.DriverStatusStrip
+import com.beg.shuttlespot.core.ui.components.FilterDropdown
 import com.beg.shuttlespot.feature.auth.SessionUiState
 import com.beg.shuttlespot.feature.auth.SessionViewModel
 
@@ -126,33 +132,40 @@ fun DriverHomeScreen(
             tripTotal = trip?.totalStops ?: 0,
         )
 
-        Button(
-            onClick = { showCreateAnnouncement = true },
+        AppButton(
+            text = "Buat Pengumuman Rute",
             modifier = Modifier.fillMaxWidth(),
-        ) {
-            Icon(
-                imageVector = Icons.Outlined.Campaign,
-                contentDescription = null,
-                modifier = Modifier.size(20.dp),
-            )
-            Spacer(modifier = Modifier.width(8.dp))
-            Text("Buat Pengumuman Rute")
-        }
+            variant = ButtonVariant.Secondary,
+            onClick = { showCreateAnnouncement = true }
+        )
+
+//        Button(
+//            onClick = { showCreateAnnouncement = true },
+//            modifier = Modifier.fillMaxWidth(),
+//        ) {
+//            Icon(
+//                imageVector = Icons.Outlined.Campaign,
+//                contentDescription = null,
+//                modifier = Modifier.size(20.dp),
+//            )
+//            Spacer(modifier = Modifier.width(8.dp))
+//            Text("Buat Pengumuman Rute")
+//        }
 
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("Pengumuman Rute Terbaru", style = MaterialTheme.typography.titleSmall)
             PengumumanHomeCard(announcements)
         }
 
+        Text("Pantauan Perjalanan Anda", style = MaterialTheme.typography.titleSmall)
+
         when (val current = state) {
             DriverHomeUiState.Loading -> Text("Memuat perjalanan…")
-            DriverHomeUiState.NoAssignment -> Text(stringResource(R.string.driver_active_trip_missing))
             is DriverHomeUiState.Error -> {
                 Text(current.message, color = MaterialTheme.colorScheme.error)
                 OutlinedButton(onClick = viewModel::retry) { Text(stringResource(R.string.driver_retry)) }
             }
             is DriverHomeUiState.Ready -> {
-                Text("Pantauan Perjalanan Anda", style = MaterialTheme.typography.titleSmall)
                 DriverBusStatusCard(
                     status = current.trip.status,
                     stops = buildDriverStops(

@@ -18,6 +18,7 @@ interface RouteRepository {
     fun observePrimarySelection(): Flow<RouteSelection?>
     // Prepares or returns refresh routes.
     suspend fun refreshRoutes()
+    suspend fun getAssignedRoutes(): List<Route>
     // Handles the save primary route action.
     suspend fun savePrimaryRoute(
         routeId: String,

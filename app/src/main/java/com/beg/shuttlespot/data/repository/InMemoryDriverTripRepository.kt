@@ -3,6 +3,7 @@ package com.beg.shuttlespot.data.repository
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.StopPassengerDemand
+import com.beg.shuttlespot.core.model.Vehicle
 import javax.inject.Inject
 import javax.inject.Singleton
 
@@ -21,6 +22,27 @@ class InMemoryDriverTripRepository @Inject constructor() : DriverTripRepository 
     )
 
     override suspend fun getAssignedTrip(): DriverTripSnapshot? = trip
+
+    override suspend fun createTrip(routeId: String, vehicleId: String): DriverTripSnapshot {
+        val newTrip = DriverTripSnapshot(
+            tripId = "trip-$routeId-${System.currentTimeMillis()}",
+            routeId = routeId,
+            vehicleLabel = vehicleId,
+            status = TripLifecycle.NOT_STARTED,
+            currentStopName = null,
+            nextStopName = DEMO_STOPS.first(),
+            currentStopSequence = 0,
+            totalStops = DEMO_STOPS.size,
+            waitingPassengerCount = 1,
+        )
+        trip = newTrip
+        return newTrip
+    }
+
+    override suspend fun getActiveVehicles(): List<Vehicle> = listOf(
+        Vehicle("3600db9c-df98-46b7-a21e-3bc25be74282", "D 8801 VBN"),
+        Vehicle("2600db9c-df98-46b7-a21e-3bc25be74283", "B 1234 XYZ"),
+    )
 
     override suspend fun getStopDemand(tripId: String): List<StopPassengerDemand> {
         val current = trip?.takeIf { it.tripId == tripId } ?: return emptyList()

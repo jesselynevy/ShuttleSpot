@@ -1,8 +1,10 @@
 package com.beg.shuttlespot.data.remote
 
+import com.beg.shuttlespot.core.model.Route
 import com.beg.shuttlespot.core.model.RouteDetails
 import io.github.jan.supabase.SupabaseClient
 import io.github.jan.supabase.postgrest.from
+import io.github.jan.supabase.postgrest.postgrest
 import io.github.jan.supabase.postgrest.query.Columns
 import io.github.jan.supabase.postgrest.query.Order
 import javax.inject.Inject
@@ -13,6 +15,13 @@ import javax.inject.Singleton
 class SupabaseRouteDataSourceImpl @Inject constructor(
     private val clientProvider: Provider<SupabaseClient>,
 ) : SupabaseRouteDataSource {
+
+    override suspend fun fetchAssignedRoutes(): List<Route> {
+        val client = clientProvider.get()
+        return client.postgrest.rpc("get_driver_assigned_routes")
+            .decodeList<RemoteRouteDto>()
+            .map { Route(it.id, it.name) }
+    }
 
     override suspend fun fetchRoutes(): List<RouteDetails> {
         val client = clientProvider.get()

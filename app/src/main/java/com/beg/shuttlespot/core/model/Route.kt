@@ -7,6 +7,11 @@ data class Route(
     val name: String
 )
 
+data class Vehicle(
+    val id: String,
+    val label: String,
+)
+
 // Defines the stop type.
 data class Stop(
     val id: String,

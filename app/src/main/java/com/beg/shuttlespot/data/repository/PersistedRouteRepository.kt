@@ -114,6 +114,15 @@ class PersistedRouteRepository @Inject constructor(
         })
     }
 
+    override suspend fun getAssignedRoutes(): List<Route> {
+        if (BuildConfig.USE_DEMO_DATA) {
+            return demo.getRoutes().map { it.route }
+        }
+        return runCatching { remote.fetchAssignedRoutes() }
+            .getOrElse { observeRoutes().first() }
+            .ifEmpty { observeRoutes().first() }
+    }
+
     // Implements framework behavior for save primary route.
     override suspend fun savePrimaryRoute(routeId: String, pickupStopId: String, destinationStopId: String) {
         val details = requireNotNull(observeRouteDetails(routeId).first()) { "Route tidak ditemukan." }

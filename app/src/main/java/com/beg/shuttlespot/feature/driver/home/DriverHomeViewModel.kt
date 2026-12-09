@@ -4,9 +4,11 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.DriverTripSnapshot
+import com.beg.shuttlespot.core.model.Route
 import com.beg.shuttlespot.core.model.RouteDetails
 import com.beg.shuttlespot.core.model.StopPassengerDemand
 import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.core.model.Vehicle
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.repository.AnnouncementRepository
 import com.beg.shuttlespot.data.repository.DriverTripRepository
@@ -34,7 +36,6 @@ import javax.inject.Inject
 
 sealed interface DriverHomeUiState {
     data object Loading : DriverHomeUiState
-    data object NoAssignment : DriverHomeUiState
     data class Ready(val trip: DriverTripSnapshot, val actionInProgress: Boolean = false) : DriverHomeUiState
     data class Error(val message: String) : DriverHomeUiState
 }
@@ -97,12 +98,32 @@ class DriverHomeViewModel @Inject constructor(
         viewModelScope.launch {
             sessions.observeSession().collectLatest { session ->
                 if (session?.role == UserRole.DRIVER && !session.mustChangePassword) loadTrip()
-                else _state.value = DriverHomeUiState.NoAssignment
+                else _state.value = DriverHomeUiState.Error("Akses ditolak atau bukan driver.")
             }
         }
     }
 
     fun retry() = viewModelScope.launch { loadTrip() }
+
+    val availableRoutes: StateFlow<List<Route>> = flow {
+        emit(runCatching { routes.getAssignedRoutes() }.getOrDefault(emptyList()))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    val availableVehicles: StateFlow<List<Vehicle>> = flow {
+        emit(runCatching { trips.getActiveVehicles() }.getOrDefault(emptyList()))
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000L), emptyList())
+
+    fun createAndStartTrip(routeId: String, vehicleId: String) = viewModelScope.launch {
+        _state.value = DriverHomeUiState.Loading
+        _state.value = try {
+            val trip = trips.createTrip(routeId, vehicleId)
+            val started = trips.startTrip(trip.tripId)
+            locationPublisher.start(started.tripId)
+            DriverHomeUiState.Ready(started)
+        } catch (error: Exception) {
+            DriverHomeUiState.Error(error.message ?: "Perjalanan belum dapat dibuat.")
+        }
+    }
 
     fun startTrip() = mutate { trip ->
         trips.startTrip(trip.tripId).also { locationPublisher.start(it.tripId) }
@@ -152,7 +173,17 @@ class DriverHomeViewModel @Inject constructor(
         _state.value = DriverHomeUiState.Loading
         runCatching { routes.refreshRoutes() }
         _state.value = try {
-            trips.getAssignedTrip()?.let(DriverHomeUiState::Ready) ?: DriverHomeUiState.NoAssignment
+            val assigned = trips.getAssignedTrip()
+            if (assigned != null) {
+                DriverHomeUiState.Ready(assigned)
+            } else {
+                val assignedRoutes = routes.getAssignedRoutes()
+                val activeVehicles = trips.getActiveVehicles()
+                val routeId = assignedRoutes.firstOrNull()?.id ?: "10000000-0000-0000-0000-000000000001"
+                val vehicleId = activeVehicles.firstOrNull()?.id ?: "3600db9c-df98-46b7-a21e-3bc25be74282"
+                val created = trips.createTrip(routeId, vehicleId)
+                DriverHomeUiState.Ready(created)
+            }
         } catch (error: Exception) {
             DriverHomeUiState.Error(error.message ?: "Data perjalanan belum dapat dimuat.")
         }

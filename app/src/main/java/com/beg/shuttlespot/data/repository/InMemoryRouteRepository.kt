@@ -45,6 +45,8 @@ class InMemoryRouteRepository @Inject constructor(
     // the future cache-refresh behavior.
     override suspend fun refreshRoutes() = Unit
 
+    override suspend fun getAssignedRoutes(): List<Route> = routeDetails.map(RouteDetails::route)
+
     // Implements framework behavior for save primary route.
     override suspend fun savePrimaryRoute(
         routeId: String,

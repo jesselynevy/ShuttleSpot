@@ -6,6 +6,7 @@ package com.beg.shuttlespot.data.remote
 import com.beg.shuttlespot.core.model.Announcement
 import com.beg.shuttlespot.core.model.AppSession
 import com.beg.shuttlespot.core.model.AuthActionResult
+import com.beg.shuttlespot.core.model.Route
 import com.beg.shuttlespot.core.model.RouteDetails
 import com.beg.shuttlespot.core.model.SignInResult
 import com.beg.shuttlespot.core.model.SignUpResult
@@ -18,6 +19,7 @@ import kotlinx.coroutines.flow.Flow
 interface SupabaseRouteDataSource {
     // Prepares or returns fetch routes.
     suspend fun fetchRoutes(): List<RouteDetails>
+    suspend fun fetchAssignedRoutes(): List<Route>
 }
 
 // Defines the supabase announcement data source type.

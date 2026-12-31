@@ -1,3 +1,7 @@
 # Copy this file to local.properties and provide values only on your machine.
-SUPABASE_URL=
-SUPABASE_ANON_KEY=
+# Please create the local.properties first with this credential and API key
+sdk.dir=C\:\\Users\\user\\AppData\\Local\\Android\\Sdk
+SUPABASE_URL=https://hnvogbksxbnbnjpktolk.supabase.co
+SUPABASE_ANON_KEY=sb_publishable_iUe8TeQwGxWSEwQr7-Sv6w_iI2Q26Ak
+USE_DEMO_DATA=false
+USE_DEMO_GPS=true

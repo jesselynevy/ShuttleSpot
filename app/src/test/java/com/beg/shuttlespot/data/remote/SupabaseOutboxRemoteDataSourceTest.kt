@@ -130,6 +130,10 @@ private class RecordingPassengerMutationRemote : PassengerMutationRemote {
         callCount += 1
     }
 
+    override suspend fun confirmPassengerBoarded(tripId: String, stopId: String) {
+        callCount += 1
+    }
+
     override suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation) {
         callCount += 1
     }

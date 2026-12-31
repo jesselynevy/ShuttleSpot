@@ -12,6 +12,7 @@ import com.beg.shuttlespot.core.model.SignInResult
 import com.beg.shuttlespot.core.model.SignUpResult
 import com.beg.shuttlespot.core.model.TripLifecycle
 import com.beg.shuttlespot.core.model.UserRole
+import com.beg.shuttlespot.core.model.Vehicle
 import com.beg.shuttlespot.data.local.ShuttleSpotDao
 import com.beg.shuttlespot.data.location.LocationPublisher
 import com.beg.shuttlespot.data.remote.notifications.NotificationRemoteDataSource
@@ -54,9 +55,10 @@ class DriverHomeViewModelTest {
     fun tearDown() = Dispatchers.resetMain()
 
     @Test
-    fun driverWithoutAssignmentSeesEmptyState() = runTest {
+    fun driverWithoutAssignmentCreatesTripOnAssignedRouteAndVehicle() = runTest {
+        val repository = FakeDriverTripRepository(null)
         val viewModel = DriverHomeViewModel(
-            trips = FakeDriverTripRepository(null),
+            trips = repository,
             locationPublisher = FakeLocationPublisher(),
             locationOutbox = fakeLocationOutbox(),
             routes = FakeRouteRepository(),
@@ -69,7 +71,9 @@ class DriverHomeViewModelTest {
         )
         advanceUntilIdle()
 
-        assertEquals(DriverHomeUiState.NoAssignment, viewModel.state.value)
+        assertEquals("route-1" to "vehicle-1", repository.createdWith)
+        assertEquals("route-1", viewModel.readyTrip().routeId)
+        assertEquals(TripLifecycle.NOT_STARTED, viewModel.readyTrip().status)
     }
 
     @Test
@@ -203,11 +207,29 @@ private class FakeDriverTripRepository(
     var loadError: Exception? = null
     var startGate: CompletableDeferred<Unit>? = null
     var startCalls = 0
+    var createdWith: Pair<String, String>? = null
 
     override suspend fun getAssignedTrip(): DriverTripSnapshot? {
         loadError?.let { throw it }
         return trip
     }
+
+    override suspend fun createTrip(routeId: String, vehicleId: String): DriverTripSnapshot {
+        createdWith = routeId to vehicleId
+        return DriverTripSnapshot(
+            tripId = "trip-created",
+            routeId = routeId,
+            vehicleLabel = "Bus 01",
+            status = TripLifecycle.NOT_STARTED,
+            currentStopName = null,
+            nextStopName = "Halte A",
+            currentStopSequence = 0,
+            totalStops = 2,
+            waitingPassengerCount = 0,
+        ).also { trip = it }
+    }
+
+    override suspend fun getActiveVehicles() = listOf(Vehicle("vehicle-1", "Bus 01"))
 
     override suspend fun startTrip(tripId: String): DriverTripSnapshot {
         startCalls += 1
@@ -254,6 +276,7 @@ private class FakeRouteRepository : RouteRepository {
     override fun observeRouteDetails(routeId: String) = flowOf<RouteDetails?>(null)
     override fun observePrimarySelection() = flowOf<RouteSelection?>(null)
     override suspend fun refreshRoutes() = Unit
+    override suspend fun getAssignedRoutes() = listOf(Route("route-1", "Rute 1"))
     override suspend fun savePrimaryRoute(routeId: String, pickupStopId: String, destinationStopId: String) = Unit
 }
 

@@ -4,6 +4,7 @@ import androidx.room.Room
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import com.beg.shuttlespot.core.model.AppSession
+import com.beg.shuttlespot.core.model.Route
 import com.beg.shuttlespot.core.model.SignInResult
 import com.beg.shuttlespot.core.model.UserRole
 import com.beg.shuttlespot.core.model.BoardingIntentStatus
@@ -11,6 +12,11 @@ import com.beg.shuttlespot.core.model.AuthActionResult
 import com.beg.shuttlespot.core.model.SignUpResult
 import com.beg.shuttlespot.data.demo.StaticDemoRouteDataSource
 import com.beg.shuttlespot.data.local.ShuttleSpotDatabase
+import com.beg.shuttlespot.data.remote.CancelBoardingIntentMutation
+import com.beg.shuttlespot.data.remote.PassengerMutationRemote
+import com.beg.shuttlespot.data.remote.PublishVehicleLocationMutation
+import com.beg.shuttlespot.data.remote.SavePassengerPreferenceMutation
+import com.beg.shuttlespot.data.remote.SubmitBoardingIntentMutation
 import com.beg.shuttlespot.data.remote.SupabaseRouteDataSource
 import com.beg.shuttlespot.data.sync.MutationDeliveryResult
 import com.beg.shuttlespot.data.sync.OutboxProcessor
@@ -41,6 +47,7 @@ class PersistedRouteRepositoryInstrumentedTest {
             demo,
             object : SupabaseRouteDataSource {
                 override suspend fun fetchRoutes() = demo.getRoutes()
+                override suspend fun fetchAssignedRoutes(): List<Route> = emptyList()
             },
             SessionFake(),
             database.shuttleSpotDao(),
@@ -52,7 +59,7 @@ class PersistedRouteRepositoryInstrumentedTest {
     @Test fun refresh_caches_routes_stops_and_geometry() = runBlocking {
         repository.refreshRoutes()
 
-        assertEquals(8, repository.observeRoutes().first().size)
+        assertEquals(9, repository.observeRoutes().first().size)
         val bsd = repository.observeRouteDetails("bsd_umn").first()
         assertEquals(9, bsd?.stops?.size)
         assertNotNull(bsd?.path?.firstOrNull())
@@ -67,7 +74,11 @@ class PersistedRouteRepositoryInstrumentedTest {
     }
 
     @Test fun boarding_intent_is_persisted_once_and_queued_for_sync() = runBlocking {
-        val trips = RoomPassengerTripRepository(database.shuttleSpotDao(), SessionFake())
+        val trips = RoomPassengerTripRepository(
+            dao = database.shuttleSpotDao(),
+            sessions = SessionFake(),
+            passengerMutationRemote = NoOpPassengerMutationRemote(),
+        )
         val first = trips.submitBoardingIntent("trip-bsd-1", "bsd_umn_1", "intent-key")
         val retry = trips.submitBoardingIntent("trip-bsd-1", "bsd_umn_1", "different-key")
 
@@ -113,7 +124,11 @@ class PersistedRouteRepositoryInstrumentedTest {
     }
 
     @Test fun cancelling_before_sync_keeps_local_intent_cancelled_after_delivery() = runBlocking {
-        val trips = RoomPassengerTripRepository(database.shuttleSpotDao(), SessionFake())
+        val trips = RoomPassengerTripRepository(
+            dao = database.shuttleSpotDao(),
+            sessions = SessionFake(),
+            passengerMutationRemote = NoOpPassengerMutationRemote(),
+        )
         trips.submitBoardingIntent("trip-bsd-1", "bsd_umn_1", "cancelled-intent-key")
         trips.cancelBoardingIntent("trip-bsd-1", "bsd_umn_1")
         val processor = OutboxProcessor(
@@ -131,6 +146,14 @@ class PersistedRouteRepositoryInstrumentedTest {
             trips.observeBoardingIntent("trip-bsd-1", "bsd_umn_1").first()?.status,
         )
         assertEquals(0, database.shuttleSpotDao().observeOutbox().first().size)
+    }
+
+    private class NoOpPassengerMutationRemote : PassengerMutationRemote {
+        override suspend fun savePreference(mutation: SavePassengerPreferenceMutation) = Unit
+        override suspend fun submitBoardingIntent(mutation: SubmitBoardingIntentMutation) = Unit
+        override suspend fun cancelBoardingIntent(mutation: CancelBoardingIntentMutation) = Unit
+        override suspend fun confirmPassengerBoarded(tripId: String, stopId: String) = Unit
+        override suspend fun publishVehicleLocation(mutation: PublishVehicleLocationMutation) = Unit
     }
 
     private class SessionFake : SessionRepository {

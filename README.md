@@ -12,7 +12,7 @@ Passengers pick a route and stop, follow the bus on a map and confirm that they 
 | --- | --- | --- | --- |
 | <img src="docs/demo/screenshots-hki/08_route.png" width="200" alt="List of shuttle routes to choose from"> | <img src="docs/demo/screenshots-hki/13_tracker.png" width="200" alt="Map with the route, its stops and the trip status"> | <img src="docs/demo/screenshots-hki/27_driver_home.png" width="200" alt="Driver home with announcements, trip status and stop progress"> | <img src="docs/demo/screenshots-hki/30_driver_sheet.png" width="200" alt="Driver trip screen with waiting and boarded passenger counts"> |
 
-[Watch the live tracking demo](docs/demo/ShuttleSpot-realtime-tracker-demo.mp4)
+[Watch the live tracking demo](https://youtu.be/an7yQPXbpeA?si=t5r66yENITdxPJUW)
 
 ## Features
 

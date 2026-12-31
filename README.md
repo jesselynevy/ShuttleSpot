@@ -157,7 +157,3 @@ The unit tests cover ViewModels, repositories, input validation, authentication 
 - Location sharing does not resume by itself if the driver's app restarts during a trip.
 - Trip duration and punctuality are not recorded yet, so the trip summary shows them as unavailable.
 - There are no screens for operations staff.
-
-## My contribution
-
-This was a team project. I ([@jesselynevy](https://github.com/jesselynevy)) wrote most of the commits and a large share of the tests. A teammate built most of the live GPS tracking.
